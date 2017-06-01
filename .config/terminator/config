@@ -1,0 +1,83 @@
+[global_config]
+  borderless = True
+  focus = mouse
+[keybindings]
+  broadcast_all = None
+  broadcast_group = None
+  broadcast_off = None
+  go_left = None
+  go_right = None
+[layouts]
+  [[default]]
+    [[[child1]]]
+      parent = window0
+      type = Terminal
+    [[[window0]]]
+      parent = ""
+      type = Window
+  [[HiDPI]]
+    [[[child0]]]
+      fullscreen = False
+      last_active_term = c214f8bc-ba18-4e30-bc85-cd0a72ca1ebb
+      last_active_window = False
+      maximised = False
+      order = 0
+      parent = ""
+      position = 1707:34
+      size = 849, 1662
+      title = '2:1:config - " config" '
+      type = Window
+    [[[child2]]]
+      fullscreen = False
+      last_active_term = 0fa1238b-ef93-4593-8a08-578cfa9fef20
+      last_active_window = True
+      maximised = False
+      order = 0
+      parent = ""
+      position = 854:34
+      size = 849, 1662
+      title = '5:1:fish - "~" '
+      type = Window
+    [[[terminal1]]]
+      order = 0
+      parent = child0
+      profile = default
+      type = Terminal
+      uuid = c214f8bc-ba18-4e30-bc85-cd0a72ca1ebb
+    [[[terminal3]]]
+      order = 0
+      parent = child2
+      profile = default
+      type = Terminal
+      uuid = 0fa1238b-ef93-4593-8a08-578cfa9fef20
+[plugins]
+[profiles]
+  [[default]]
+    background_color = "#282828"
+    background_darkness = 0.04
+    cursor_color = "#aaaaaa"
+    custom_command = tmux
+    font = Iosevka Term 11.5
+    foreground_color = "#ebdbb2"
+    icon_bell = False
+    palette = "#282828:#cc241d:#98971a:#d79921:#458588:#b16286:#689d6a:#a89984:#928374:#fb4934:#b8bb26:#fabd2f:#83a598:#d3869b:#8ec07c:#ebdbb2"
+    scrollback_infinite = True
+    scrollbar_position = hidden
+    show_titlebar = False
+    use_custom_command = True
+    use_system_font = False
+    visible_bell = True
+  [[HiDPI]]
+    background_color = "#282828"
+    cursor_color = "#aaaaaa"
+    custom_command = tmux
+    font = Iosevka Term 6.5
+    foreground_color = "#ebdbb2"
+    icon_bell = False
+    palette = "#282828:#cc241d:#98971a:#d79921:#458588:#b16286:#689d6a:#a89984:#928374:#fb4934:#b8bb26:#fabd2f:#83a598:#d3869b:#8ec07c:#ebdbb2"
+    scrollback_infinite = True
+    scrollbar_position = hidden
+    show_titlebar = False
+    use_custom_command = True
+    use_system_font = False
+    visible_bell = True

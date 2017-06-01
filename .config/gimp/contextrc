@@ -1,7 +1,8 @@
 # GIMP user context
 
-(tool "gimp-dodge-burn-tool")
-(paint-info "gimp-dodge-burn")
+(tool "gimp-pencil-tool")
+(paint-info "gimp-pencil")
+(foreground (color-rgb 0.768627 0.084398 0.084398))
 (brush "Clipboard")
 (dynamics "Pressure Opacity")
 (pattern "Pine")
