@@ -11,11 +11,11 @@
     (size 620 200))
 (session-info "toplevel"
     (factory-entry "gimp-single-image-window")
-    (position 0 0)
-    (size 1600 1200)
+    (position 0 34)
+    (size 2556 1662)
     (open-on-exit)
     (aux-info
-        (left-docks-width "120")
+        (left-docks-width "161")
         (right-docks-width "210")
         (maximized "no"))
     (gimp-toolbox
@@ -57,7 +57,7 @@
     (size 852 679))
 (session-info "toplevel"
     (factory-entry "gimp-toolbox-color-dialog")
-    (position 596 447))
+    (position 0 0))
 (session-info "toplevel"
     (factory-entry "gimp-brightness-contrast-tool-dialog")
     (position 613 486))
@@ -88,7 +88,7 @@
     (position 773 1650))
 (session-info "toplevel"
     (factory-entry "gimp-image-new-dialog")
-    (position 613 480))
+    (position 609 476))
 (session-info "toplevel"
     (factory-entry "gimp-desaturate-tool-dialog")
     (position 647 715))

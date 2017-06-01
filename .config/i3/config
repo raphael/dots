@@ -1,126 +1,291 @@
-#
-# i3 config
-#
-# http://i3wm.org/docs/userguide.html
-#
-
+# i3 config file (v4)
+# Windows key on most keyboards
 set $mod Mod1
-set $win Mod4
 
-# Colors {{{
+font pango:Myriad Pro Regular 12
 
-set $color-primary #ff9900
-set $color-secondary #000000
-set $color-tertiary #204a87
-set $color-alert #bd2c40
-set $color-light-gray #acacac
-set $color-medium-gray #777777
-set $color-dark-gray #555555
-set $color-black #000000
-set $color-white #e6e6e6
+# gaps
+# smart_gaps on
+#gaps inner 20
+#gaps outer 23
 
-# XXX: To not confuse border with background color the i3 docs says this:
-# Note that for the window decorations, the color around the child window is the
-# background color, and the border color is only the two thin lines at the top
-# of the window.
+# Meta key bindings
+# Move window with mod+mouse drag
+floating_modifier $mod
 
-# state                    border              background          text                 indicator
-client.focused             $color-dark-gray    #ff0074             $color-white         $color-medium-gray
-client.focused_inactive    $color-black        $color-black        $color-medium-gray   $color-black
-client.unfocused           $color-black        $color-black        $color-dark-gray     $color-black
-client.urgent              $color-alert        $color-alert        $color-black         $color-black
-client.placeholder         $color-black        $color-black        $color-white         $color-black
-client.background          $color-black
+# Let popup on top of fullscreen windows
+popup_during_fullscreen leave_fullscreen
 
-# }}}
-# Fonts {{{
+# Kill focused window with mod+shift+q
+bindsym $mod+Shift+q kill
 
-font pango:Source Code Pro for Powerline, Bold, 10
+# Toggle fullscreen with mod+f
+bindsym $mod+f fullscreen
 
-# }}}
-# Gaps and borders {{{
+# change focus with mod+hjkl
+bindsym $mod+h focus left
+bindsym $mod+j focus down
+bindsym $mod+k focus up
+bindsym $mod+l focus right
 
-gaps outer 0
-gaps inner 2
+# move with mod+shift+hjkl
+bindsym $mod+Shift+h move left
+bindsym $mod+Shift+j move down
+bindsym $mod+Shift+k move up
+bindsym $mod+Shift+l move right
 
-set $borderwidth 1
+# switch to workspace with mod+12345678
+bindsym $mod+1 workspace 1
+bindsym $mod+2 workspace 2
+bindsym $mod+3 workspace 3
+bindsym $mod+4 workspace 4
+bindsym $mod+5 workspace 5
+bindsym $mod+6 workspace 6
+bindsym $mod+7 workspace 7
+bindsym $mod+8 workspace 8
 
-# }}}
-# Windows {{{
+# move container to workspace with meta+shift+12345678
+bindsym $mod+Shift+1 move container to workspace 1
+bindsym $mod+Shift+2 move container to workspace 2
+bindsym $mod+Shift+3 move container to workspace 3
+bindsym $mod+Shift+4 move container to workspace 4
+bindsym $mod+Shift+5 move container to workspace 5
+bindsym $mod+Shift+6 move container to workspace 6
+bindsym $mod+Shift+7 move container to workspace 7
+bindsym $mod+Shift+8 move container to workspace 8
 
-# Use Mouse+$win to drag floating windows to their wanted position
-floating_modifier $win
+# move workspace to output with $mod+[]
+bindsym $mod+bracketleft move workspace to output left
+bindsym $mod+bracketright move workspace to output right
 
-# Set the border width for all windows
-for_window [class="^.*"] border pixel $borderwidth
+# brightness
+bindsym Shift+F6 exec brightness --decrease
+bindsym Shift+F7 exec brightness --increase
+bindsym $mod+F6 exec keyboard_led --decrease
+bindsym $mod+F7 exec keyboard_led --increase
 
-# Application specific setups
-for_window [class="Skype"] floating enable
-for_window [class="Lastpass"] floating enable
-for_window [class="chromium" window_role="app"] floating enable
+# Change layouts with mod+,./
+bindsym $mod+comma layout stacking
+bindsym $mod+period layout tabbed
+bindsym $mod+slash layout toggle split
+# split in horizontal orientation
+bindsym $mod+shift+v split h
+# split in vertical orientation
+bindsym $mod+v split v
+# Toggle floating with mod+shift+space
+bindsym $mod+Shift+space floating toggle
+# Swap focus between tiling windows and floating windows
+bindsym $mod+space focus mode_toggle
+# Move windows in and out of the scratchpad with mod+(shift)+t
+bindsym $mod+Shift+t move scratchpad
+bindsym $mod+t scratchpad show
+# Cycle through border styles with mod+b
+bindsym $mod+b border toggle
+# restart i3 inplace with mod+shift+r
+bindsym $mod+Shift+r restart
+# Focus parent container
+bindsym $mod+p focus parent
 
-# }}}
-# Keybindings {{{
+## Apps
+#bindsym $mod+Return exec gnome-terminal
+bindsym $mod+Return exec terminator
+#bindsym $mod+Shift+Return exec gnome-terminal --window-with-profile=HiDPI
+bindsym $mod+Shift+Return exec terminator -p HiDPI
+bindsym $mod+Ctrl+s exec gnome-screenshot
+bindsym $mod+e exec emacs
+bindsym $mod+c exec google-chrome-stable
+bindsym $mod+n exec nautilus
 
-# switch to workspace
-bindsym $win+1 workspace 1.console
-bindsym $win+2 workspace 2.web
-bindsym $win+3 workspace 3.code
-bindsym $win+4 workspace 4.ws
-bindsym $win+5 workspace 5.ws
-bindsym $win+6 workspace 6.ws
-bindsym $win+7 workspace 7.ws
-bindsym $win+8 workspace 8.ws
-bindsym $win+9 workspace 9.music
-bindsym $win+0 workspace 0.irssi
+# Window switcher / App launcher
+bindsym $mod+Tab exec rofi -show window
+bindsym $mod+shift+d exec rofi -show drun
+bindsym $mod+d exec rofi -show run
 
-# move focused container to workspace
-bindsym $win+Shift+1 move container to workspace 1.console
-bindsym $win+Shift+2 move container to workspace 2.web
-bindsym $win+Shift+3 move container to workspace 3.code
-bindsym $win+Shift+4 move container to workspace 4.ws
-bindsym $win+Shift+5 move container to workspace 5.ws
-bindsym $win+Shift+6 move container to workspace 6.ws
-bindsym $win+Shift+7 move container to workspace 7.ws
-bindsym $win+Shift+8 move container to workspace 8.ws
-bindsym $win+Shift+9 move container to workspace 9.music
-bindsym $win+Shift+0 move container to workspace 0.irssi
+# Volume
+bindsym Shift+F8 exec amixer -q -D pulse sset Master toggle && pkill -RTMIN+1 i3blocks
+bindsym Shift+F9 exec amixer -q -D pulse sset Master 5%- && pkill -RTMIN+1 i3blocks
+bindsym Shift+F10 exec amixer -q -D pulse sset Master 5%+ && pkill -RTMIN+1 i3blocks
+bindsym $mod+F8 exec "pactl set-source-mute 0 toggle; /home/raphael/scripts/volnot --mic"
+bindsym $mod+F9 exec "pactl set-source-volume 0 -2%; /home/raphael/scripts/volnot --mic"
+bindsym $mod+F10 exec "pactl set-source-volume 0 +2%; /home/raphael/scripts/volnot --mic"
 
-# reload the configuration file
-bindsym $win+Shift+c reload
+# volume controls (special keys on keyboard)
+bindsym XF86AudioMute exec pa-adjust mute
+bindsym XF86AudioLowerVolume exec pa-adjust minus
+bindsym XF86AudioRaiseVolume exec pa-adjust plus
+bindsym $mod+XF86AudioLowerVolume exec pa-adjust seekb
+bindsym $mod+XF86AudioRaiseVolume exec pa-adjust seekf
+bindsym $mod+Shift+XF86AudioLowerVolume exec pa-adjust seekbb
+bindsym $mod+Shift+XF86AudioRaiseVolume exec pa-adjust seekff
 
-# restart i3 inplace (preserves your layout/session, can be used to upgrade i3)
-bindsym $win+Shift+r restart
+# music controls (special keys on keyboard)
+bindsym XF86AudioNext exec stewdio skip
+bindsym XF86AudioPlay exec stewdio play
+bindsym XF86AudioPrev exec stewdio dmenu-search
+bindsym $mod+XF86AudioPlay exec stewdio qfav
+bindsym $mod+XF86AudioNext exec stewdio dmenu-queue
 
-# Mark a container with a single character:
-bindsym $win+m exec --no-startup-id i3-input -F 'mark %s' -l 1 -P 'Mark: '
+# Set primary output for applets
+exec --no-startup-id xrandr --output eDP1 --primary
+exec --no-startup-id xrandr --output DP2 --auto --left-of eDP1
 
-# Go to the container marked with above example:
-bindsym $win+Tab exec --no-startup-id i3-input -F '[con_mark="%s"] focus' -l 1 -P 'Go to: '
+# Pulseaudio
+exec --no-startup-id pulseaudio -D
 
-# }}}
-# Resize mode {{{
+# COMPTON!!!
+#exec --no-startup-id compton
 
-mode "resize" {
-    # Pressing left will shrink the window’s width.
-    bindsym h resize grow width 10 px or 10 ppt
+# Enable touchpad tap
+exec --no-startup-id xinput set-prop 9 276 1
 
-    # Pressing down will grow the window’s height.
-    bindsym j resize shrink height 10 px or 10 ppt
+# Accel
+exec --no-startup-id xinput set-prop 9 284 0.6
 
-    # Pressing up will shrink the window’s height.
-    bindsym k resize grow height 10 px or 10 ppt
+# Enable natural scrolling
+exec --no-startup-id xinput set-prop 9 286 1
 
-    # Pressing right will grow the window’s width.
-    bindsym l resize shrink width 10 px or 10 ppt
+# Enable middle emulation
+exec --no-startup-id xinput set-prop 9 296 1
 
-    # back to normal: Enter or Escape
-    bindsym Return mode "default"
-    bindsym Escape mode "default"
+# Make sure laptop screen is primary output (for hidpi)
+exec --no-startup-id xrandr --output eDP1 --primary
+
+# Redshift
+exec --no-startup-id redshift
+
+# Background
+exec --no-startup-id sh ~/.fehbg
+
+# Background
+exec --no-startup-id nm-applet
+
+# Init volume indicator
+exec --no-startup-id pkill -RTMIN+1 i3blocks
+
+# CPU usage
+exec --no-startup-id nc-indicators
+
+# Synergy
+exec --no-startup-id syne
+
+# Slim border
+#new_window pixel 0
+
+# Lock
+bindsym Mod4+l exec "i3lock"
+
+# Gaps
+#set $mode_gaps Gaps: (o) outer, (i) inner
+#set $mode_gaps_outer Outer Gaps: +|-|0 (local), Shift + +|-|0 (global)
+#set $mode_gaps_inner Inner Gaps: +|-|0 (local), Shift + +|-|0 (global)
+#bindsym $mod+Shift+g mode "$mode_gaps"
+
+#mode --pango_markup "$mode_gaps" {
+#        bindsym o      mode "$mode_gaps_outer"
+#        bindsym i      mode "$mode_gaps_inner"
+#        bindsym Return mode "default"
+#        bindsym Escape mode "default"
+#}
+
+#mode "$mode_gaps_inner" {
+#        bindsym plus  gaps inner current plus 5
+#        bindsym minus gaps inner current minus 5
+#        bindsym 0     gaps inner current set 0
+#
+#        bindsym Shift+plus  gaps inner all plus 5
+#        bindsym Shift+minus gaps inner all minus 5
+#        bindsym Shift+0     gaps inner all set 0
+#
+#        bindsym Return mode "default"
+#        bindsym Escape mode "default"
+#}
+#mode "$mode_gaps_outer" {
+#        bindsym plus  gaps outer current plus 5
+#        bindsym minus gaps outer current minus 5
+#        bindsym 0     gaps outer current set 0
+#
+#        bindsym Shift+plus  gaps outer all plus 5
+#        bindsym Shift+minus gaps outer all minus 5
+#        bindsym Shift+0     gaps outer all set 0
+#
+#        bindsym Return mode "default"
+#        bindsym Escape mode "default"
+#}
+
+# bar
+# workspace_auto_back_and_forth yes
+#hide_edge_borders both
+
+for_window [class="^.*"] border pixel 1
+for_window [window_role="pop-up"] floating enable
+for_window [window_role="task_dialog"] floating enable
+
+# Blueman
+for_window [class="Blueman-manager"] floating enable
+exec --no-startup-id /usr/bin/blueman-applet                 # Bluetooth Manager
+
+# Colors
+set        $fg #ebdbb2
+set      $bold #fbf1c7
+set        $bg #282828
+set     $black #1d2021
+set       $red #cc241d
+set     $green #98971a
+set     $bright_green #b8bb26
+set    $yellow #d79921
+set      $blue #458588
+set   $magenta #b16286
+set      $cyan #689d6a
+set     $white #a89984
+set     $muted #7c6f64
+
+set   $primary   $fg
+set   $secondary $green
+set   $tertiary  $cyan
+set   $bar_bg    $cyan
+
+#                       Border      Background      Text        Indicator   Child
+client.focused          $green      $green          $bold       $green      $green
+client.focused_inactive $bg         $black          $white      $green      $muted
+client.unfocused        $bg         $black          $white      $green      $bg
+client.urgent           $bg         $black          $white      $white      $red
+
+bar {
+    strip_workspace_numbers yes
+    status_command i3blocks -c ~/.config/i3blocks/i3blocks.conf
+    i3bar_command i3bar
+    colors {
+        background $bar_bg
+        statusline $white
+                              # Border  Background  Text
+        focused_workspace     $bar_bg   $bar_bg     $bright_green
+        active_workspace      $bar_bg   $bar_bg     $yellow
+        inactive_workspace    $bar_bg   $bar_bg     $muted
+    }
+    tray_output none
+    position top
+    output DP2
+    #mode hide
+    #font pango:Myriad Pro Regular Condensed 6.5
+    font pango:Myriad Pro Regular Condensed 12
 }
 
-bindsym $win+Control+r mode "resize"
-
-# }}}
-
-exec_always --no-startup-id "$LOCAL_ETC/i3/startup.sh"
+bar {
+    strip_workspace_numbers yes
+    status_command i3blocks -c ~/.config/i3blocks/i3blocks.conf
+    i3bar_command i3bar 
+    colors {
+        background $bar_bg
+        statusline $white
+                              # Border      Background      Text
+        focused_workspace     $bar_bg   $bar_bg     $bright_green
+        active_workspace      $bar_bg   $bar_bg     $yellow
+        inactive_workspace    $bar_bg   $bar_bg     $muted
+    }
+    tray_output primary
+    position top
+    output eDP1
+    #mode hide
+    #font pango:Myriad Pro Regular Condensed 10
+    font pango:Myriad Pro Regular Condensed 20
+}

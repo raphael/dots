@@ -1,31 +1,9 @@
 [user]
-  name = Michael Carlberg
-  email = c@rlberg.se
-  signingkey = 2556B554
-[color]
-  ui = true
-[push]
-  default = matching
-[alias]
-  update = add -u .
-  unstage = reset HEAD
-  untracked = status -u .
-  untracked-at = status -u
-  assume-unchanged = update-index --assume-unchanged
-  ls = ls-files
-  st = status
-  lg = log --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %C(dim white)(%an)%Creset %Cgreen(%cr)%Creset' --abbrev-commit --date=relative
-  lg2 = log --graph --abbrev-commit --decorate --date=relative --format=format:'%C(bold blue)%h%C(reset) - %C(bold green)(%ar)%C(reset) %C(white)%s%C(reset) %C(dim white)- %an%C(reset)%C(bold yellow)%d%C(reset)' --all
-[credential]
-  helper = lastpass -l c@rlberg.se
-  username = jaagr
+        name = Raphael Simon
+        email = simon.raphael@gmail.com
+[url "git@github.com:"]
+    insteadOf = gh:
 [github]
-  user = jaagr
-[ghi]
-  token = ! lpass show --notes 8820807511722437577
-#[commit]
-#  gpgsign = true
-[merge]
-  tool = vimdiff
-[mergetool]
-  prompt = false
+        user = raphael
+        oauth-token = 449973b6d454236725ccb018a3a23155fb613d5a
+
