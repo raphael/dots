@@ -22,6 +22,7 @@ end
 # bobthefish setup
 set -g theme_color_scheme gruvbox
 
+alias e=emacs
 alias vi=nvim
 alias vim=nvim
 alias pbcopy='xclip -selection clipboard'
