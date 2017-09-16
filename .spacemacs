@@ -70,35 +70,27 @@ values."
    ;; List of configuration layers to load.
    dotspacemacs-configuration-layers
    '(
-     html
-     javascript
-     ruby
+     auto-completion
+     chrome
+     docker
+     emacs-lisp
+     git
      github
      go
-     docker
-     shell-scripts
-     vimscript
-     theming
-     ;; ----------------------------------------------------------------
-     ;; Example of useful layers you may want to use right away.
-     ;; Uncomment some layer names and press <SPC f e R> (Vim style) or
-     ;; <M-m f e R> (Emacs style) to install them.
-     ;; ----------------------------------------------------------------
+     html
      ivy
-     auto-completion
-     ;; better-defaults
-     emacs-lisp
-     chrome
-     git
+     javascript
      (markdown :variables markdown-live-preview-engine 'vnd)
      org
-     (shell :variables
-             shell-default-height 30
-             shell-default-position 'bottom)
-      spell-checking
-      syntax-checking
-      version-control
-      yaml
+     ruby
+     (shell :variables shell-default-height 30 shell-default-position 'bottom)
+     shell-scripts
+     spell-checking
+     syntax-checking
+     theming
+     (version-control :variables version-control-diff-tool 'diff-hl)
+     vimscript
+     yaml
      )
    ;; List of additional packages that will be installed without being
    ;; wrapped in a layer. If you need some configuration for these
@@ -376,6 +368,9 @@ you should place your code here."
   ;; line number color
   ;; (set-face-foreground 'linum "#3c3836")
 
+  ;; Vade retro satanas
+  (remove-hook 'prog-mode-hook #'smartparens-mode)
+
   ;; C-]
   (evil-define-key '(normal insert) go-mode-map (kbd "C-]") 'go-guru-definition)
   (setq ivy-use-selectable-prompt t)
@@ -390,15 +385,15 @@ you should place your code here."
   (add-hook 'prog-mode-hook #'fci-mode)
 
   ;; git-gutter
-  (custom-set-variables
-    '(git-gutter+-modified-sign "~")
-    '(git-gutter+-added-sign "+")
-    '(git-gutter+-deleted-sign "-"))
-  (set-face-foreground 'git-gutter+-modified "#d79921")
-  ;; (set-face-background 'git-gutter+-modified "#d79921")
-  (set-face-foreground 'git-gutter+-added "#98971a")
-  ;; (set-face-background 'git-gutter+-added "#98971a")
-  (set-face-foreground 'git-gutter+-deleted "#cc241d")
+  ;; (custom-set-variables
+  ;;   (git-gutter+-modified-sign "~")
+  ;;   (git-gutter+-added-sign "+")
+  ;;   (git-gutter+-deleted-sign "-"))
+  ;; (set-face-foreground 'git-gutter+-modified "#d79921")
+  ;; ;; (set-face-background 'git-gutter+-modified "#d79921")
+  ;; (set-face-foreground 'git-gutter+-added "#98971a")
+  ;; ;; (set-face-background 'git-gutter+-added "#98971a")
+  ;; (set-face-foreground 'git-gutter+-deleted "#cc241d")
   ;; (set-face-background 'git-gutter+-deleted "#cc241d")
 
   ;; Go
@@ -421,12 +416,14 @@ you should place your code here."
  ;; If you edit it by hand, you could mess it up, so be careful.
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
+ '(ansi-color-names-vector
+   ["#0a0814" "#f2241f" "#67b11d" "#b1951d" "#4f97d7" "#a31db1" "#28def0" "#b2b2b2"])
  '(package-selected-packages
    (quote
-    (alert org-category-capture company flycheck projectile multiple-cursors git-commit packed counsel swiper evil helm helm-core ivy yasnippet avy markdown-mode org-plus-contrib magit magit-popup with-editor async hydra js2-mode dash material-theme yaml-mode xterm-color ws-butler winum which-key wgrep web-mode web-beautify volatile-highlights vimrc-mode vi-tilde-fringe uuidgen use-package toc-org tango-plus-theme tagedit spaceline smex smeargle slim-mode shell-pop scss-mode sass-mode rvm ruby-tools ruby-test-mode rubocop rspec-mode robe restart-emacs request rbenv rake rainbow-delimiters pug-mode popwin persp-mode paradox orgit org-projectile org-present org-pomodoro org-download org-bullets open-junk-file neotree multi-term move-text mmm-mode minitest markdown-toc magit-gitflow magit-gh-pulls macrostep lorem-ipsum livid-mode linum-relative link-hint less-css-mode js2-refactor js-doc ivy-hydra insert-shebang info+ indent-guide hungry-delete htmlize hl-todo highlight-parentheses highlight-numbers highlight-indentation hide-comnt hemisu-theme help-fns+ helm-make gruvbox-theme google-translate golden-ratio go-guru go-eldoc gnuplot gmail-message-mode gitignore-mode github-search github-clone github-browse-file gitconfig-mode gitattributes-mode git-timemachine git-messenger git-link git-gutter-fringe git-gutter-fringe+ gist gh-md fuzzy flyspell-correct-ivy flymd flycheck-pos-tip flx-ido fish-mode fill-column-indicator fancy-battery eyebrowse expand-region exec-path-from-shell evil-visualstar evil-visual-mark-mode evil-unimpaired evil-tutor evil-surround evil-search-highlight-persist evil-numbers evil-nerd-commenter evil-mc evil-matchit evil-magit evil-lisp-state evil-indent-plus evil-iedit-state evil-exchange evil-escape evil-ediff evil-args evil-anzu eval-sexp-fu eshell-z eshell-prompt-extras esh-help emmet-mode elisp-slime-nav edit-server dumb-jump dockerfile-mode docker diff-hl define-word dactyl-mode counsel-projectile company-web company-tern company-statistics company-shell company-go column-enforce-mode coffee-mode clean-aindent-mode chruby bundler auto-yasnippet auto-highlight-symbol auto-dictionary auto-compile apropospriate-theme aggressive-indent adaptive-wrap ace-window ace-link ac-ispell))))
+    (powerline pcre2el spinner org-category-capture alert log4e gntp skewer-mode simple-httpd js2-mode haml-mode ham-mode html-to-markdown fringe-helper git-gutter+ git-gutter gh marshal logito pcache ht flyspell-correct pos-tip flx with-editor anzu highlight f json-mode tablist docker-tramp json-snatcher json-reformat diminish projectile pkg-info epl web-completion-data dash-functional tern go-mode company inf-ruby bind-map bind-key yasnippet packed async avy auto-complete popup smartparens magit-popup git-commit web-mode pug-mode persp-mode move-text link-hint highlight-numbers fill-column-indicator evil-surround evil-nerd-commenter dumb-jump counsel-projectile counsel swiper ace-link iedit evil flycheck helm helm-core ivy multiple-cursors markdown-mode org-plus-contrib magit hydra s yaml-mode xterm-color ws-butler winum which-key wgrep web-beautify volatile-highlights vimrc-mode vi-tilde-fringe uuidgen use-package undo-tree toc-org tango-plus-theme tagedit spaceline smex smeargle slim-mode shell-pop scss-mode sass-mode rvm ruby-tools ruby-test-mode rubocop rspec-mode robe restart-emacs request rbenv rake rainbow-delimiters popwin parent-mode paradox orgit org-projectile org-present org-pomodoro org-download org-bullets open-junk-file neotree multi-term mmm-mode minitest material-theme markdown-toc magit-gitflow magit-gh-pulls macrostep lorem-ipsum livid-mode linum-relative less-css-mode js2-refactor js-doc ivy-hydra insert-shebang info+ indent-guide hungry-delete htmlize hl-todo highlight-parentheses highlight-indentation hide-comnt hemisu-theme help-fns+ helm-make goto-chg google-translate golden-ratio go-guru go-eldoc gnuplot gmail-message-mode gitignore-mode github-search github-clone github-browse-file gitconfig-mode gitattributes-mode git-timemachine git-messenger git-link git-gutter-fringe git-gutter-fringe+ gist gh-md fuzzy flyspell-correct-ivy flymd flycheck-pos-tip flx-ido fish-mode fancy-battery eyebrowse expand-region exec-path-from-shell evil-visualstar evil-visual-mark-mode evil-unimpaired evil-tutor evil-search-highlight-persist evil-numbers evil-mc evil-matchit evil-magit evil-lisp-state evil-indent-plus evil-iedit-state evil-exchange evil-escape evil-ediff evil-args evil-anzu eval-sexp-fu eshell-z eshell-prompt-extras esh-help emmet-mode elisp-slime-nav edit-server dockerfile-mode docker diff-hl define-word dactyl-mode company-web company-tern company-statistics company-shell company-go column-enforce-mode coffee-mode clean-aindent-mode chruby bundler auto-yasnippet auto-highlight-symbol auto-dictionary auto-compile apropospriate-theme aggressive-indent adaptive-wrap ace-window ac-ispell))))
 (custom-set-faces
  ;; custom-set-faces was added by Custom.
  ;; If you edit it by hand, you could mess it up, so be careful.
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
- '(default ((((class color) (min-colors 16777215)) (:background "#282828" :foreground "#fdf4c1")) (((class color) (min-colors 255)) (:background "#262626" :foreground "#ffffaf")))))
+ )

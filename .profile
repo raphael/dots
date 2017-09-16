@@ -57,7 +57,7 @@ export VISUAL="nvim"
 
 export PAGER="less"
 export PERLDOC_PAGER="more"
-export LESS="-g -i -M -R -S -w -K -z-4 --lesskey-file=${XDG_CONFIG_HOME}/lesskey"
+export LESS="-g -i -M -R -S -w -K -z-4"
 export LESSHISTFILE="${XDG_CACHE_HOME}/.lesshst"
 export GREP_COLORS="mt=30;43"
 

@@ -29,9 +29,11 @@
 /.config/gcloud
 /.config/gimp/tags.xml
 /.config/gimp/tool-options
+/.config/gnome-control-center
 /.config/gocode
 /.config/google-chrome
 /.config/menus
+/.config/mimeapps.list
 /.config/monitors.xml
 /.config/mps-youtube
 /.config/pavucontrol.ini
@@ -50,6 +52,7 @@
 /.httpie
 /.local
 /.mozilla
+/.mplayer
 /.mu
 /.npm
 /.pki
@@ -68,9 +71,8 @@
 /Downloads
 /Pictures
 /go
+/google-cloud-sdk
 /mu_code
-/spacemacs
 /src
 /udev.txt
 /vimrc
-

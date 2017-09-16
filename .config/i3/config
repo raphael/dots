@@ -87,10 +87,10 @@ bindsym $mod+Shift+r restart
 bindsym $mod+p focus parent
 
 ## Apps
-#bindsym $mod+Return exec gnome-terminal
 bindsym $mod+Return exec terminator
-#bindsym $mod+Shift+Return exec gnome-terminal --window-with-profile=HiDPI
 bindsym $mod+Shift+Return exec terminator -p HiDPI
+bindsym $mod+backslash exec terminator -p SSH
+bindsym $mod+Shift+backslash exec terminator -p 'SSH HiDPI'
 bindsym $mod+Ctrl+s exec gnome-screenshot
 bindsym $mod+e exec emacs
 bindsym $mod+c exec google-chrome-stable
@@ -135,17 +135,23 @@ exec --no-startup-id pulseaudio -D
 # COMPTON!!!
 #exec --no-startup-id compton
 
+exec --no-startup-id xinput set-prop 9 275 1
+exec --no-startup-id xinput set-prop 9 283 0.7
+exec --no-startup-id xinput set-prop 9 285 1
+exec --no-startup-id xinput set-prop 9 287 1
+exec --no-startup-id xinput set-prop 9 295 1
+
 # Enable touchpad tap
-exec --no-startup-id xinput set-prop 9 276 1
+#exec --no-startup-id xinput set-prop 9 276 1
 
 # Accel
-exec --no-startup-id xinput set-prop 9 284 0.6
+#exec --no-startup-id xinput set-prop 9 284 0.6
 
 # Enable natural scrolling
-exec --no-startup-id xinput set-prop 9 286 1
+#exec --no-startup-id xinput set-prop 9 286 1
 
 # Enable middle emulation
-exec --no-startup-id xinput set-prop 9 296 1
+#exec --no-startup-id xinput set-prop 9 296 1
 
 # Make sure laptop screen is primary output (for hidpi)
 exec --no-startup-id xrandr --output eDP1 --primary
@@ -242,7 +248,7 @@ set     $muted #7c6f64
 set   $primary   $fg
 set   $secondary $green
 set   $tertiary  $cyan
-set   $bar_bg    $cyan
+set   $bar_bg    #282828
 
 #                       Border      Background      Text        Indicator   Child
 client.focused          $green      $green          $bold       $green      $green
@@ -266,8 +272,8 @@ bar {
     position top
     output DP2
     #mode hide
-    #font pango:Myriad Pro Regular Condensed 6.5
-    font pango:Myriad Pro Regular Condensed 12
+    font pango:Myriad Pro Regular Condensed 6.5
+    #font pango:Myriad Pro Regular Condensed 12
 }
 
 bar {
@@ -286,6 +292,5 @@ bar {
     position top
     output eDP1
     #mode hide
-    #font pango:Myriad Pro Regular Condensed 10
-    font pango:Myriad Pro Regular Condensed 20
+    font pango:Myriad Pro Regular Condensed 10
 }

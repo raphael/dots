@@ -9,6 +9,9 @@ set -q XDG_DATA_HOME
 # Load oh-my-fish configuration.
 source $OMF_PATH/init.fish
 
+# Google Cloud SDK
+source $HOME/google-cloud-sdk/path.fish.inc
+
 set fish_greeting ""
 
 # emacs ansi-term support
