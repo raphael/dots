@@ -93,7 +93,9 @@ bindsym $mod+backslash exec terminator -p SSH
 bindsym $mod+Shift+backslash exec terminator -p 'SSH HiDPI'
 bindsym $mod+Ctrl+s exec gnome-screenshot
 bindsym $mod+e exec emacs
+bindsym $mod+x exec $HOME/scripts/vs
 bindsym $mod+c exec google-chrome-stable
+bindsym $mod+w exec firefox
 bindsym $mod+n exec nautilus
 
 # Window switcher / App launcher
@@ -135,11 +137,19 @@ exec --no-startup-id pulseaudio -D
 # COMPTON!!!
 #exec --no-startup-id compton
 
+# Tapping
 exec --no-startup-id xinput set-prop 9 275 1
-exec --no-startup-id xinput set-prop 9 283 0.7
-exec --no-startup-id xinput set-prop 9 285 1
-exec --no-startup-id xinput set-prop 9 287 1
+# Accel
+exec --no-startup-id xinput set-prop 9 287 0.9
+# Natural Scrolling
+exec --no-startup-id xinput set-prop 9 283 1
+# Drag lock
+exec --no-startup-id xinput set-prop 9 279 1
+# Middle button
 exec --no-startup-id xinput set-prop 9 295 1
+
+# Swap esc and caps
+exec --no-startup-id setxkbmap -layout us -option caps:escape
 
 # Enable touchpad tap
 #exec --no-startup-id xinput set-prop 9 276 1

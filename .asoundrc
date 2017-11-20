@@ -1,0 +1,4 @@
+ctl.!default {
+    type hw
+    card bdwrt5677
+}

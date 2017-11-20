@@ -1,5 +1,4 @@
 [global_config]
-  borderless = True
   focus = mouse
 [keybindings]
   broadcast_all = None

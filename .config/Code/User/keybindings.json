@@ -1,0 +1,142 @@
+// Place your key bindings in this file to overwrite the defaults
+[
+        {
+                "key":"ctrl+]",
+                "command":"editor.action.goToDeclaration"
+        },
+        {
+                "key": "ctrl+i",
+                "command": "workbench.action.navigateForward"
+        },
+        {
+                "key": "ctrl+w =",
+                "command": "workbench.action.evenEditorWidths"
+        },
+        {
+                "key": "ctrl+w m",
+                "command": "workbench.action.maximizeEditor"
+        },
+        {
+                "key": "alt+right",
+                "command": "workbench.action.nextEditor"
+        },
+        {
+                "key": "alt+left",
+                "command": "workbench.action.previousEditor"
+        },
+        {
+                "key": "ctrl+q",
+                "command": "-workbench.action.quit"
+        },
+        {
+                "key": "ctrl+m",
+                "command": "workbench.action.closeEditorsInOtherGroups"
+        },
+        {
+                "key": "ctrl+o",
+                "command": "-workbench.action.files.openFile"
+        },
+        {
+                "key": "ctrl+shift+t",
+                "command": "-workbench.action.reopenClosedEditor"
+        },
+        {
+                "key": "ctrl+shift+t",
+                "command": "go.test.file"
+        },
+        {
+                "key": "ctrl+4",
+                "command": "workbench.action.focusPanel"
+        },
+        {
+                "key": "ctrl+shift+w",
+                "command": "-workbench.action.closeWindow"
+        },
+        {
+                "key": "ctrl+w",
+                "command": "-workbench.action.closeWindow",
+                "when": "!editorIsOpen"
+        },
+        {
+                "key": "ctrl+shift+q",
+                "command": "workbench.action.closeEditorsInGroup"
+        },
+        {
+                "key": "ctrl+g",
+                "command": "-workbench.action.gotoLine"
+        },
+        {
+                "key": "ctrl+g",
+                "command": "workbench.action.closePanel"
+        },
+        {
+                "key": "ctrl+'",
+                "command": "workbench.action.showAllSymbols"
+        },
+        {
+                "key": "ctrl+t",
+                "command": "-workbench.action.showAllSymbols"
+        },
+        {
+                "key": "ctrl+q",
+                "command": "workbench.action.closeActiveEditor"
+        },
+        {
+                "key": "ctrl+w",
+                "command": "-workbench.action.closeActiveEditor"
+        },
+        {
+                "key": "ctrl+shift+b",
+                "command": "workbench.action.toggleSidebarVisibility"
+        },
+        {
+                "key": "ctrl+b",
+                "command": "-workbench.action.toggleSidebarVisibility"
+        },
+        {
+                "key": "ctrl+[",
+                "command": "-editor.action.outdentLines",
+                "when": "editorTextFocus && !editorReadonly"
+        },
+        {
+                "key": "ctrl+[",
+                "command": "-extension.vim_ctrl+[",
+                "when": "editorTextFocus && vim.active && vim.use<C-[> && !inDebugRepl"
+        },
+        {
+                "key": "ctrl+[",
+                "command": "editor.action.marker.next",
+                "when": "editorFocus && !editorReadonly"
+        },
+        {
+                "key": "f8",
+                "command": "-editor.action.marker.next",
+                "when": "editorFocus && !editorReadonly"
+        },
+        {
+                "key": "shift+alt+right",
+                "command": "-editor.action.smartSelect.grow",
+                "when": "editorTextFocus"
+        },
+        {
+                "key": "shift+alt+left",
+                "command": "-editor.action.smartSelect.shrink",
+                "when": "editorTextFocus"
+        },
+        {
+                "key": "shift+alt+left",
+                "command": "workbench.action.moveEditorLeftInGroup"
+        },
+        {
+                "key": "ctrl+shift+pageup",
+                "command": "-workbench.action.moveEditorLeftInGroup"
+        },
+        {
+                "key": "shift+alt+right",
+                "command": "workbench.action.moveEditorRightInGroup"
+        },
+        {
+                "key": "ctrl+shift+pagedown",
+                "command": "-workbench.action.moveEditorRightInGroup"
+        }
+]
