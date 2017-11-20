@@ -1,30 +1,20 @@
 ;; -*- mode: emacs-lisp -*-
 ;; This file is loaded by Spacemacs at startup.
 ;; It must be stored in your home directory.
-
-;; Font
 (defun font-name ()
-  ;; "PragmataPro")
   "Iosevka Term")
-;; "Go Mono")
-;; "Hack")
-;; "Monokai")
-;; "Hasklig")
- 
+
 (defun font-scale-hidpi ()
-  1.3)
+  1.0)
 
 (defun font-scale-lodpi ()
   1.0)
 
 (defun font-size-hidpi ()
-  27)
+  26)
 
 (defun font-size-lodpi ()
   16)
-
-(defun modeline-font ()
-  "Source Code Pro")
 
 (defun font-size ()
   (if (equal (shell-command-to-string "/home/raphael/scripts/emacs_screen.sh") "0\n")
@@ -71,32 +61,24 @@ values."
    dotspacemacs-configuration-layers
    '(
      auto-completion
-     chrome
      docker
      emacs-lisp
      git
-     github
      go
-     html
      ivy
-     javascript
-     (markdown :variables markdown-live-preview-engine 'vnd)
-     org
+     markdown
      ruby
-     (shell :variables shell-default-height 30 shell-default-position 'bottom)
-     shell-scripts
-     spell-checking
+     rust
      syntax-checking
-     theming
-     (version-control :variables version-control-diff-tool 'diff-hl)
-     vimscript
+     terraform
+     version-control
      yaml
      )
    ;; List of additional packages that will be installed without being
    ;; wrapped in a layer. If you need some configuration for these
    ;; packages, then consider creating a layer. You can also put the
    ;; configuration in `dotspacemacs/user-config'.
-   dotspacemacs-additional-packages '()
+   dotspacemacs-additional-packages '(all-the-icons)
    ;; A list of packages that cannot be updated.
    dotspacemacs-frozen-packages '()
    ;; A list of packages that will not be installed and loaded.
@@ -134,7 +116,7 @@ values."
    ;; when the current branch is not `develop'. Note that checking for
    ;; new versions works via git commands, thus it calls GitHub services
    ;; whenever you start Emacs. (default nil)
-   dotspacemacs-check-for-update t
+   dotspacemacs-check-for-update nil
    ;; If non-nil, a form that evaluates to a package directory. For example, to
    ;; use different package directories for different Emacs versions, set this
    ;; to `emacs-version'.
@@ -147,7 +129,7 @@ values."
    ;; (default 'vim)
    dotspacemacs-editing-style 'vim
    ;; If non nil output loading progress in `*Messages*' buffer. (default nil)
-   dotspacemacs-verbose-loading t
+   dotspacemacs-verbose-loading nil
    ;; Specify the startup banner. Default value is `official', it displays
    ;; the official spacemacs logo. An integer value is the index of text
    ;; banner, `random' chooses a random text banner in `core/banners'
@@ -170,19 +152,15 @@ values."
    ;; List of themes, the first of the list is loaded when spacemacs starts.
    ;; Press <SPC> T n to cycle to the next theme in the list (works great
    ;; with 2 themes variants, one dark and one light)
-   dotspacemacs-themes '(gruvbox
-                         apropospriate-light
-                         material
-                         tango-plus
-                         hemisu-light
-                         spacemacs-light
-                         spacemacs-dark)
+   dotspacemacs-themes '(doom-one
+                         spacemacs-dark
+                         spacemacs-light)
    ;; If non nil the cursor color matches the state color in GUI Emacs.
    dotspacemacs-colorize-cursor-according-to-state t
    ;; Default font, or prioritized list of fonts. `powerline-scale' allows to
    ;; quickly tweak the mode-line size to make separators look not too crappy.
-   ;; dotspacemacs-default-font '("Source Code Pro"
-   ;;                             :size 13
+   ;; dotspacemacs-default-font '("Iosevka Term"
+   ;;                             :size 26
    ;;                             :weight normal
    ;;                             :width normal
    ;;                             :powerline-scale 1.1)
@@ -210,7 +188,7 @@ values."
    ;; works in the GUI. (default nil)
    dotspacemacs-distinguish-gui-tab t
    ;; If non nil `Y' is remapped to `y$' in Evil states. (default nil)
-   dotspacemacs-remap-Y-to-y$ t
+   dotspacemacs-remap-Y-to-y$ nil
    ;; If non-nil, the shift mappings `<' and `>' retain visual state if used
    ;; there. (default t)
    dotspacemacs-retain-visual-state-on-shift t
@@ -231,7 +209,7 @@ values."
    ;; Size (in MB) above which spacemacs will prompt to open the large file
    ;; literally to avoid performance issues. Opening a file literally means that
    ;; no major mode or minor modes are active. (default is 1)
-   dotspacemacs-large-file-size 10
+   dotspacemacs-large-file-size 1
    ;; Location where to auto-save files. Possible values are `original' to
    ;; auto-save the file in-place, `cache' to auto-save the file to another
    ;; file stored in the cache directory and `nil' to disable auto-saving.
@@ -266,7 +244,7 @@ values."
    ;; If non nil a progress bar is displayed when spacemacs is loading. This
    ;; may increase the boot time on some systems and emacs builds, set it to
    ;; nil to boost the loading time. (default t)
-   dotspacemacs-loading-progress-bar nil
+   dotspacemacs-loading-progress-bar t
    ;; If non nil the frame is fullscreen when Emacs starts up. (default nil)
    ;; (Emacs 24.4+ only)
    dotspacemacs-fullscreen-at-startup nil
@@ -299,7 +277,7 @@ values."
    ;; If set to `t' or `relative' line numbers are turned on in all `prog-mode' and
    ;; `text-mode' derivatives. If set to `relative', line numbers are relative.
    ;; This variable can also be set to a property list for finer control:
-   ;; '(:relative nil
+   ; '(:relative nil
    ;;   :disabled-for-modes dired-mode
    ;;                       doc-view-mode
    ;;                       markdown-mode
@@ -308,7 +286,14 @@ values."
    ;;                       text-mode
    ;;   :size-limit-kb 1000)
    ;; (default nil)
-   dotspacemacs-line-numbers 'relative
+   dotspacemacs-line-numbers '(:relative t
+     :disabled-for-modes dired-mode
+                         doc-view-mode
+                         markdown-mode
+                         org-mode
+                         pdf-view-mode
+                         text-mode
+     :size-limit-kb 1000)
    ;; Code folding method. Possible values are `evil' and `origami'.
    ;; (default 'evil)
    dotspacemacs-folding-method 'evil
@@ -339,7 +324,7 @@ values."
    ;; `trailing' to delete only the whitespace at end of lines, `changed'to
    ;; delete only whitespace for changed lines or `nil' to disable cleanup.
    ;; (default nil)
-   dotspacemacs-whitespace-cleanup "trailing"
+   dotspacemacs-whitespace-cleanup nil
    ))
 
 (defun dotspacemacs/user-init ()
@@ -349,8 +334,6 @@ executes.
  This function is mostly useful for variables that need to be set
 before packages are loaded. If you are unsure, you should try in setting them in
 `dotspacemacs/user-config' first."
-  (load-file "~/spacemacs/dash.el")
-  (load-file "~/spacemacs/autothemer.el")
   )
 
 (defun dotspacemacs/user-config ()
@@ -360,70 +343,142 @@ layers configuration.
 This is the place where most of your configurations should be done. Unless it is
 explicitly specified that a variable should be set before a package is loaded,
 you should place your code here."
-  ;; (load-theme 'gruvbox-light-hard)
-  ;; inc/dec at point
-  (define-key evil-normal-state-map (kbd "C-a") 'spacemacs/evil-numbers-transient-state/evil-numbers/inc-at-pt)
-  (define-key evil-normal-state-map (kbd "C-S-a") 'spacemacs/evil-numbers-transient-state/evil-numbers/dec-at-pt)
-
-  ;; line number color
-  ;; (set-face-foreground 'linum "#3c3836")
-
   ;; Vade retro satanas
   (remove-hook 'prog-mode-hook #'smartparens-mode)
 
+  ;; me like bold and italic
+  (setq doom-themes-enable-bold t    ; if nil, bold is universally disabled
+        doom-themes-enable-italic t) ; if nil, italics is universally disabled
+  (setq powerline-default-separator 'arrow)
+  
+  ;; Enable flashing mode-line on errors
+  (doom-themes-visual-bell-config)
+
+  ;; Enable custom neotree theme
+  (doom-themes-neotree-config)  ; all-the-icons fonts must be installed!
+
+  ;; Corrects (and improves) org-mode's native fontification.
+  (doom-themes-org-config)
+  
   ;; C-]
   (evil-define-key '(normal insert) go-mode-map (kbd "C-]") 'go-guru-definition)
-  (setq ivy-use-selectable-prompt t)
-  ;; Save
-  (define-key evil-normal-state-map (kbd "C-s") 'save-buffer)
-  (exec-path-from-shell-copy-env "GOPATH")
+
   ;; auto-fill
   (auto-fill-mode 1)
   (set-fill-column 80)
-  ;; (setq fci-rule-color "#3c3836")
+  (setq fci-rule-color "#3c3836")
+
   (setq fci-rule-width 5)
   (add-hook 'prog-mode-hook #'fci-mode)
 
-  ;; git-gutter
-  ;; (custom-set-variables
-  ;;   (git-gutter+-modified-sign "~")
-  ;;   (git-gutter+-added-sign "+")
-  ;;   (git-gutter+-deleted-sign "-"))
-  ;; (set-face-foreground 'git-gutter+-modified "#d79921")
-  ;; ;; (set-face-background 'git-gutter+-modified "#d79921")
-  ;; (set-face-foreground 'git-gutter+-added "#98971a")
-  ;; ;; (set-face-background 'git-gutter+-added "#98971a")
-  ;; (set-face-foreground 'git-gutter+-deleted "#cc241d")
-  ;; (set-face-background 'git-gutter+-deleted "#cc241d")
+  ;; Allow entering match in completion
+  (setq ivy-use-selectable-prompt t)
 
   ;; Go
   (setq gofmt-command "goimports")
-  (add-hook 'go-mode-hook #'(lambda () (global-centered-cursor-mode +1)))
-
-  ;; modeline
-  (let ((faces '(mode-line
-                 mode-line-buffer-id
-                 mode-line-emphasis
-                 mode-line-highlight
-                 mode-line-inactive)))
-    (mapc
-     (lambda (face) (set-face-attribute face nil :font (modeline-font) :height (modeline-font-height)))
-     faces))
-  (setq powerline-default-separator 'arrow)
   )
+
+;; Do not write anything past this comment. This is where Emacs will
+;; auto-generate custom variable definitions.
 (custom-set-variables
  ;; custom-set-variables was added by Custom.
  ;; If you edit it by hand, you could mess it up, so be careful.
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
  '(ansi-color-names-vector
-   ["#0a0814" "#f2241f" "#67b11d" "#b1951d" "#4f97d7" "#a31db1" "#28def0" "#b2b2b2"])
+   ["#1B2229" "#ff6c6b" "#98be65" "#ECBE7B" "#51afef" "#c678dd" "#46D9FF" "#DFDFDF"])
+ '(custom-safe-themes
+   (quote
+    ("4182c491b5cc235ba5f27d3c1804fc9f11f51bf56fb6d961f94788be034179ad" default)))
+ '(fci-rule-color "#5B6268" t)
+ '(jdee-db-active-breakpoint-face-colors (cons "#1B2229" "#51afef"))
+ '(jdee-db-requested-breakpoint-face-colors (cons "#1B2229" "#98be65"))
+ '(jdee-db-spec-breakpoint-face-colors (cons "#1B2229" "#3f444a"))
+ '(org-fontify-done-headline t)
+ '(org-fontify-quote-and-verse-blocks t)
+ '(org-fontify-whole-heading-line t)
  '(package-selected-packages
    (quote
-    (powerline pcre2el spinner org-category-capture alert log4e gntp skewer-mode simple-httpd js2-mode haml-mode ham-mode html-to-markdown fringe-helper git-gutter+ git-gutter gh marshal logito pcache ht flyspell-correct pos-tip flx with-editor anzu highlight f json-mode tablist docker-tramp json-snatcher json-reformat diminish projectile pkg-info epl web-completion-data dash-functional tern go-mode company inf-ruby bind-map bind-key yasnippet packed async avy auto-complete popup smartparens magit-popup git-commit web-mode pug-mode persp-mode move-text link-hint highlight-numbers fill-column-indicator evil-surround evil-nerd-commenter dumb-jump counsel-projectile counsel swiper ace-link iedit evil flycheck helm helm-core ivy multiple-cursors markdown-mode org-plus-contrib magit hydra s yaml-mode xterm-color ws-butler winum which-key wgrep web-beautify volatile-highlights vimrc-mode vi-tilde-fringe uuidgen use-package undo-tree toc-org tango-plus-theme tagedit spaceline smex smeargle slim-mode shell-pop scss-mode sass-mode rvm ruby-tools ruby-test-mode rubocop rspec-mode robe restart-emacs request rbenv rake rainbow-delimiters popwin parent-mode paradox orgit org-projectile org-present org-pomodoro org-download org-bullets open-junk-file neotree multi-term mmm-mode minitest material-theme markdown-toc magit-gitflow magit-gh-pulls macrostep lorem-ipsum livid-mode linum-relative less-css-mode js2-refactor js-doc ivy-hydra insert-shebang info+ indent-guide hungry-delete htmlize hl-todo highlight-parentheses highlight-indentation hide-comnt hemisu-theme help-fns+ helm-make goto-chg google-translate golden-ratio go-guru go-eldoc gnuplot gmail-message-mode gitignore-mode github-search github-clone github-browse-file gitconfig-mode gitattributes-mode git-timemachine git-messenger git-link git-gutter-fringe git-gutter-fringe+ gist gh-md fuzzy flyspell-correct-ivy flymd flycheck-pos-tip flx-ido fish-mode fancy-battery eyebrowse expand-region exec-path-from-shell evil-visualstar evil-visual-mark-mode evil-unimpaired evil-tutor evil-search-highlight-persist evil-numbers evil-mc evil-matchit evil-magit evil-lisp-state evil-indent-plus evil-iedit-state evil-exchange evil-escape evil-ediff evil-args evil-anzu eval-sexp-fu eshell-z eshell-prompt-extras esh-help emmet-mode elisp-slime-nav edit-server dockerfile-mode docker diff-hl define-word dactyl-mode company-web company-tern company-statistics company-shell company-go column-enforce-mode coffee-mode clean-aindent-mode chruby bundler auto-yasnippet auto-highlight-symbol auto-dictionary auto-compile apropospriate-theme aggressive-indent adaptive-wrap ace-window ac-ispell))))
+    (counsel swiper hydra dash ivy s \(doom-one\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"hlissner/emacs-doom-themes\"\ :files\ \"themes/doom-one-theme\.el\"\)\)-theme \(doom-one-theme\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"hlissner/emacs-doom-themes\"\ :files\ \"themes/doom-one-theme\.el\"\)\)-theme \(doom-one-theme\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"hlissner/emacs-doom-themes\"\)\)-theme \(doom-one\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"hlissner/emacs-doom-themes\"\)\)-theme \(doom-one\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"github\.com/hlissner/emacs-doom-themes\"\)\)-theme toml-mode racer flycheck-rust seq cargo rust-mode iedit smartparens goto-chg projectile helm helm-core async yaml-mode flycheck-pos-tip pos-tip flycheck mmm-mode markdown-toc markdown-mode gh-md fuzzy company-statistics company-go company auto-yasnippet yasnippet ac-ispell auto-complete git-gutter-fringe+ git-gutter-fringe fringe-helper git-gutter+ git-gutter diff-hl smeargle orgit magit-gitflow gitignore-mode gitconfig-mode gitattributes-mode git-timemachine git-messenger git-link evil-magit magit magit-popup git-commit with-editor go-guru go-eldoc go-mode ws-butler winum which-key wgrep volatile-highlights vi-tilde-fringe uuidgen use-package toc-org spaceline smex restart-emacs request rainbow-delimiters popwin persp-mode pcre2el paradox org-plus-contrib org-bullets open-junk-file neotree move-text macrostep lorem-ipsum linum-relative link-hint ivy-hydra info+ indent-guide hungry-delete hl-todo highlight-parentheses highlight-numbers highlight-indentation hide-comnt help-fns+ helm-make google-translate golden-ratio flx-ido fill-column-indicator fancy-battery eyebrowse expand-region exec-path-from-shell evil-visualstar evil-visual-mark-mode evil-unimpaired evil-tutor evil-surround evil-search-highlight-persist evil-numbers evil-nerd-commenter evil-mc evil-matchit evil-lisp-state evil-indent-plus evil-iedit-state evil-exchange evil-escape evil-ediff evil-args evil-anzu eval-sexp-fu elisp-slime-nav dumb-jump define-word counsel-projectile column-enforce-mode clean-aindent-mode auto-highlight-symbol auto-compile aggressive-indent adaptive-wrap ace-window ace-link)))
+ '(vc-annotate-background "#1B2229")
+ '(vc-annotate-color-map
+   (list
+    (cons 20 "#98be65")
+    (cons 40 "#b4be6c")
+    (cons 60 "#d0be73")
+    (cons 80 "#ECBE7B")
+    (cons 100 "#e6ab6a")
+    (cons 120 "#e09859")
+    (cons 140 "#da8548")
+    (cons 160 "#d38079")
+    (cons 180 "#cc7cab")
+    (cons 200 "#c678dd")
+    (cons 220 "#d974b7")
+    (cons 240 "#ec7091")
+    (cons 260 "#ff6c6b")
+    (cons 280 "#cf6162")
+    (cons 300 "#9f585a")
+    (cons 320 "#6f4e52")
+    (cons 340 "#5B6268")
+    (cons 360 "#5B6268")))
+ '(vc-annotate-very-old-color nil))
 (custom-set-faces
  ;; custom-set-faces was added by Custom.
  ;; If you edit it by hand, you could mess it up, so be careful.
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
  )
+(defun dotspacemacs/emacs-custom-settings ()
+  "Emacs custom settings.
+This is an auto-generated function, do not modify its content directly, use
+Emacs customize menu instead.
+This function is called at the very end of Spacemacs initialization."
+(custom-set-variables
+ ;; custom-set-variables was added by Custom.
+ ;; If you edit it by hand, you could mess it up, so be careful.
+ ;; Your init file should contain only one such instance.
+ ;; If there is more than one, they won't work right.
+ '(ansi-color-names-vector
+   ["#1B2229" "#ff6c6b" "#98be65" "#ECBE7B" "#51afef" "#c678dd" "#46D9FF" "#DFDFDF"])
+ '(custom-safe-themes
+   (quote
+    ("4182c491b5cc235ba5f27d3c1804fc9f11f51bf56fb6d961f94788be034179ad" default)))
+ '(fci-rule-color "#5B6268" t)
+ '(jdee-db-active-breakpoint-face-colors (cons "#1B2229" "#51afef"))
+ '(jdee-db-requested-breakpoint-face-colors (cons "#1B2229" "#98be65"))
+ '(jdee-db-spec-breakpoint-face-colors (cons "#1B2229" "#3f444a"))
+ '(org-fontify-done-headline t)
+ '(org-fontify-quote-and-verse-blocks t)
+ '(org-fontify-whole-heading-line t)
+ '(package-selected-packages
+   (quote
+    (terraform-mode hcl-mode rvm ruby-tools ruby-test-mode ruby-refactor rubocop rspec-mode robe rbenv rake minitest helm-gtags ggtags enh-ruby-mode chruby bundler inf-ruby counsel swiper hydra dash ivy s \(doom-one\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"hlissner/emacs-doom-themes\"\ :files\ \"themes/doom-one-theme\.el\"\)\)-theme \(doom-one-theme\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"hlissner/emacs-doom-themes\"\ :files\ \"themes/doom-one-theme\.el\"\)\)-theme \(doom-one-theme\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"hlissner/emacs-doom-themes\"\)\)-theme \(doom-one\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"hlissner/emacs-doom-themes\"\)\)-theme \(doom-one\ :location\ \(recipe\ :fetcher\ github\ :repo\ \"github\.com/hlissner/emacs-doom-themes\"\)\)-theme toml-mode racer flycheck-rust seq cargo rust-mode iedit smartparens goto-chg projectile helm helm-core async yaml-mode flycheck-pos-tip pos-tip flycheck mmm-mode markdown-toc markdown-mode gh-md fuzzy company-statistics company-go company auto-yasnippet yasnippet ac-ispell auto-complete git-gutter-fringe+ git-gutter-fringe fringe-helper git-gutter+ git-gutter diff-hl smeargle orgit magit-gitflow gitignore-mode gitconfig-mode gitattributes-mode git-timemachine git-messenger git-link evil-magit magit magit-popup git-commit with-editor go-guru go-eldoc go-mode ws-butler winum which-key wgrep volatile-highlights vi-tilde-fringe uuidgen use-package toc-org spaceline smex restart-emacs request rainbow-delimiters popwin persp-mode pcre2el paradox org-plus-contrib org-bullets open-junk-file neotree move-text macrostep lorem-ipsum linum-relative link-hint ivy-hydra info+ indent-guide hungry-delete hl-todo highlight-parentheses highlight-numbers highlight-indentation hide-comnt help-fns+ helm-make google-translate golden-ratio flx-ido fill-column-indicator fancy-battery eyebrowse expand-region exec-path-from-shell evil-visualstar evil-visual-mark-mode evil-unimpaired evil-tutor evil-surround evil-search-highlight-persist evil-numbers evil-nerd-commenter evil-mc evil-matchit evil-lisp-state evil-indent-plus evil-iedit-state evil-exchange evil-escape evil-ediff evil-args evil-anzu eval-sexp-fu elisp-slime-nav dumb-jump define-word counsel-projectile column-enforce-mode clean-aindent-mode auto-highlight-symbol auto-compile aggressive-indent adaptive-wrap ace-window ace-link)))
+ '(vc-annotate-background "#1B2229")
+ '(vc-annotate-color-map
+   (list
+    (cons 20 "#98be65")
+    (cons 40 "#b4be6c")
+    (cons 60 "#d0be73")
+    (cons 80 "#ECBE7B")
+    (cons 100 "#e6ab6a")
+    (cons 120 "#e09859")
+    (cons 140 "#da8548")
+    (cons 160 "#d38079")
+    (cons 180 "#cc7cab")
+    (cons 200 "#c678dd")
+    (cons 220 "#d974b7")
+    (cons 240 "#ec7091")
+    (cons 260 "#ff6c6b")
+    (cons 280 "#cf6162")
+    (cons 300 "#9f585a")
+    (cons 320 "#6f4e52")
+    (cons 340 "#5B6268")
+    (cons 360 "#5B6268")))
+ '(vc-annotate-very-old-color nil))
+(custom-set-faces
+ ;; custom-set-faces was added by Custom.
+ ;; If you edit it by hand, you could mess it up, so be careful.
+ ;; Your init file should contain only one such instance.
+ ;; If there is more than one, they won't work right.
+ )
+)

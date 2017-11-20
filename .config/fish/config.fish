@@ -22,6 +22,11 @@ if test -n "$EMACS"
   set -x TERM eterm-color
 end
 
+# rbenv setup
+set -gx PATH $HOME/.rbenv/bin $PATH
+set -gx PATH $HOME/.rbenv/shims $PATH
+rbenv rehash >/dev/null ^&1
+
 # bobthefish setup
 set -g theme_color_scheme gruvbox
 
@@ -34,6 +39,7 @@ alias dots='git --git-dir=$HOME/.dots.git/ --work-tree=$HOME'
 
 set -gx GOPATH /home/raphael/go
 set -gx PATH $PATH $GOPATH/bin $HOME/scripts
+set -gx PATH $PATH $HOME/.gem/ruby/2.4.0/bin
 set -gx EDITOR nvim
 
 function cdg

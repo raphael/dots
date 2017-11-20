@@ -1,0 +1,23 @@
+{
+  "vim.enableNeovim": true,
+  "window.zoomLevel": -2.6,
+  "window.menuBarVisibility": "hidden",
+  "editor.minimap.enabled": false,
+  "workbench.activityBar.visible": false,
+  "workbench.colorTheme": "Tesla",
+  "editor.lineNumbers": "relative",
+  "vim.useSystemClipboard": true,
+  "editor.insertSpaces": false,
+  "editor.fontSize": 14,
+  "editor.fontFamily": "'Iosevka Term', 'Droid Sans Mono', 'Courier New', monospace, 'Droid Sans Fallback'",
+  "editor.mouseWheelScrollSensitivity": 0.2,
+  "editor.selectionClipboard": false,
+  "git.enableSmartCommit": true,
+  "workbench.colorCustomizations": {
+    "statusBar.background": "#303030",
+    "statusBar.noFolderBackground": "#222225",
+    "statusBar.debuggingBackground": "#511f1f"
+  },
+  "git.confirmSync": false,
+  "editor.tabSize": 8
+}
