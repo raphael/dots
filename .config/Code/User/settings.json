@@ -4,14 +4,21 @@
   "window.menuBarVisibility": "hidden",
   "editor.minimap.enabled": false,
   "workbench.activityBar.visible": false,
-  "workbench.colorTheme": "Tesla",
+  "workbench.colorTheme": "Atom One Dark",
   "editor.lineNumbers": "relative",
   "vim.useSystemClipboard": true,
   "editor.insertSpaces": false,
-  "editor.fontSize": 14,
+  "editor.fontSize": 13.5,
   "editor.fontFamily": "'Iosevka Term', 'Droid Sans Mono', 'Courier New', monospace, 'Droid Sans Fallback'",
   "editor.mouseWheelScrollSensitivity": 0.2,
   "editor.selectionClipboard": false,
+  "editor.tabSize": 8,
+  "[ruby]": {
+    "editor.tabSize": 2
+  },
+  "[go]": {
+    "editor.tabSize": 8
+  },
   "git.enableSmartCommit": true,
   "workbench.colorCustomizations": {
     "statusBar.background": "#303030",
@@ -19,5 +26,24 @@
     "statusBar.debuggingBackground": "#511f1f"
   },
   "git.confirmSync": false,
-  "editor.tabSize": 8
+  "gitlens.advanced.messages": {
+    "suppressCommitHasNoPreviousCommitWarning": false,
+    "suppressCommitNotFoundWarning": false,
+    "suppressFileNotUnderSourceControlWarning": false,
+    "suppressGitVersionWarning": false,
+    "suppressLineUncommittedWarning": false,
+    "suppressNoRepositoryWarning": false,
+    "suppressResultsExplorerNotice": true,
+    "suppressUpdateNotice": false,
+    "suppressWelcomeNotice": true
+  },
+  "go.autocompleteUnimportedPackages": true,
+  "go.formatTool": "goimports",
+  "go.docsTool": "guru",
+  "workbench.startupEditor": "welcomePage",
+  "git.autofetch": true,
+  "explorer.confirmDragAndDrop": false,
+  "workbench.iconTheme": "vs-nomo-dark",
+  "editor.renderControlCharacters": true,
+  "diffEditor.ignoreTrimWhitespace": true
 }
