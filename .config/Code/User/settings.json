@@ -10,7 +10,7 @@
   "editor.insertSpaces": false,
   "editor.fontSize": 13.5,
   "editor.fontFamily": "'Iosevka Term', 'Droid Sans Mono', 'Courier New', monospace, 'Droid Sans Fallback'",
-  "editor.mouseWheelScrollSensitivity": 0.2,
+  "editor.mouseWheelScrollSensitivity": 1,
   "editor.selectionClipboard": false,
   "editor.tabSize": 8,
   "[ruby]": {
@@ -45,5 +45,17 @@
   "explorer.confirmDragAndDrop": false,
   "workbench.iconTheme": "vs-nomo-dark",
   "editor.renderControlCharacters": true,
-  "diffEditor.ignoreTrimWhitespace": true
+  "diffEditor.ignoreTrimWhitespace": true,
+  "files.autoSave": "afterDelay",
+  "editor.renderWhitespace": "boundary",
+  "editor.cursorStyle": "line-thin",
+  "editor.cursorBlinking": "phase",
+  "editor.folding": false,
+  "editor.rulers": [
+    80
+  ],
+  "editor.scrollBeyondLastLine": false,
+  "editor.smoothScrolling": true,
+  "editor.snippetSuggestions": "none",
+  "go.coverageDecorator": "gutter"
 }
