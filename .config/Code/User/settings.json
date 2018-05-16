@@ -1,10 +1,10 @@
 {
   "vim.enableNeovim": true,
-  "window.zoomLevel": -2.6,
+  "window.zoomLevel": 0,
   "window.menuBarVisibility": "hidden",
   "editor.minimap.enabled": false,
   "workbench.activityBar.visible": false,
-  "workbench.colorTheme": "Atom One Dark",
+  "workbench.colorTheme": "Palenight Theme",
   "editor.lineNumbers": "relative",
   "vim.useSystemClipboard": true,
   "editor.insertSpaces": false,
