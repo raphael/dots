@@ -101,10 +101,6 @@ Oh My Fish, GIMP state, Spacemacs, hardware scripts, and a broken Neovim link.
 Those files are no longer installed or maintained. Inspect an individual file
 with `git show <commit>:<path>` rather than copying the old tree into your home.
 
-The historical `.gitconfig` contained an OAuth token. Removing the file does not
-remove that token from Git history; revoke the credential if it is still valid.
-Do not restore that file wholesale.
-
 The former bare-Git checkout and whole-home `rsync` instructions are obsolete.
 Shell startup files, Git identity/signing, and current editor settings remain
 machine-local until deliberately brought into this repo.
