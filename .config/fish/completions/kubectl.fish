@@ -1,1 +1,0 @@
-/home/raphael/src/fish-kubectl-completions/kubectl.fish
