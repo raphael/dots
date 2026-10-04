@@ -69,6 +69,21 @@ platform safety. Explain any material conflict before editing.
   Secrets or customer content for convenience. If safe capture is impossible,
   resolve that limitation before a consequential probe rather than silently
   discarding the evidence needed to diagnose it.
+- Use an existing tested reader for saved command captures and read only the
+  filenames defined by their capture format. Check the recorded exit, timeout,
+  capture errors, output completeness, and process cleanup separately.
+  Nonempty stderr is not a failure condition: Go's `-work`, for example,
+  writes its build-directory diagnostic there. A verified capture or successful
+  command does not prove test assertions or a product outcome; verify those
+  results separately.
+- Before explaining a failure, inspect the exact failed check and its raw
+  evidence. State uncertainty instead of guessing the cause. A reader failure
+  does not change the captured command's outcome: preserve its status and
+  output, repair the reader, and reuse the capture. Never rerun a completed
+  command merely because result reading failed.
+- Resolve relative source paths against the named test workspace. Finish edits
+  before freezing test inputs, and review and record any later changes before
+  launching a command against the saved input list.
 - Compute hashes when verifying artifact identity or data preservation. Do not
   hash every routine read or status check.
 - Before a production write, migration, rollout, or traffic change, restate the
