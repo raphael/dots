@@ -195,7 +195,8 @@ explanation.
 Before introducing a new public mechanism, provide code-backed evidence that
 existing mechanisms cannot satisfy the requirement. Establish the intended
 caller experience and its acceptance checks before implementation. Reopen the
-design decision whenever implementation introduces another caller obligation.
+design decision whenever evidence contradicts its premise or implementation
+introduces another caller obligation.
 
 Mechanical findings change no behavior or contract meaning; formatting,
 ordering, tests that only pin established behavior, and documentation that only
@@ -207,12 +208,14 @@ component ownership, migration, or external-system behavior:
 1. Establish that it causes the requested outcome or belongs to the authorized
    review scope. Report unrelated pre-existing smells to the user without
    creating external records unless the user expands scope.
-2. Explain the current behavior and evidence, separating verified facts from
-   assumptions and using a concrete example when the contract is not obvious.
+2. Demonstrate the normal end-to-end path through affected callers and existing
+   mechanisms, then isolate the failing variation or new requirement. Consult
+   relevant skill references; separate verified facts from assumptions. A failing
+   case alone does not prove a missing capability.
 3. State the exact before/after contract: what becomes required, derived,
    rejected, removed, or unchanged.
-4. Name the owning layer. If the current code contradicts that ownership model,
-   fix the legacy path rather than accommodate it.
+4. Name the owning layer and fix its shared mechanism rather than add a parallel
+   path that accommodates a local failure.
 5. State whether the contract becomes stronger or weaker. Optional fields,
    dual modes, presence-dependent behavior, and wider enums are presumptive
    weakenings; two honest methods beat one method with modes.
