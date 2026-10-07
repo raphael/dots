@@ -683,9 +683,10 @@ another git workflow.
   names. Before publication, inspect the complete diff, commit messages, branch
   name, and GitHub text; correct existing public descriptions when needed.
 - Before creating a pull request in any repository other than `aura`, `flow`,
-  `goa-ai`, or `goa`, ask me for explicit permission. General instructions to
-  proceed, finish, release, or deploy do not authorize PR creation in other
-  repositories. This also applies to dependency fixes and upstream contributions.
+  `goa-ai`, `goa`, or `goa.design`, ask me for explicit permission. General
+  instructions to proceed, finish, release, or deploy do not authorize PR
+  creation in other repositories. This also applies to dependency fixes and
+  upstream contributions.
 - Make GitHub writes only through the locally authenticated `gh` CLI, never an
   agent app or connector. Before handoff, verify that GitHub writes and commits
   created or published during the task are attributed to the user; never rewrite
