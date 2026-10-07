@@ -57,6 +57,10 @@ platform safety. Explain any material conflict before editing.
   searches, or tests for reassurance. Repeat a check when evidence is incomplete
   or ambiguous, relevant state has changed, or a consequential action or explicit
   verification requirement needs fresh evidence.
+- Choose the smallest test set that exercises the changed contract and affected
+  callers. Track test duration and reuse completed results. Do not run the entire
+  suite after each change; reserve it for integration checkpoints, required
+  acceptance checks, or evidence of broader risk.
 - For live-system diagnostics, transient results, or failures that would be
   difficult or costly to reproduce, preserve bounded stdout and stderr before
   parsing, including partial output on timeout or failure. Use
