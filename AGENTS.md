@@ -8,6 +8,16 @@ platform safety. Explain any material conflict before editing.
 
 ## Working with the user
 
+- Before running a command, read the active sandbox permissions. When network
+  or host-service access is restricted, use `sandbox_permissions:
+  "require_escalated"` on the first call for authorized `kubectl`, Docker,
+  Tilt, localhost HTTP probes, and commands that require those services.
+  Do not run a predictably blocked sandboxed attempt just to obtain an error.
+  For other commands, use the sandbox unless a known restriction requires
+  escalation. Reuse established authorization without asking again; escalation
+  does not authorize unrelated actions or waive production safeguards. If
+  escalation is unavailable or rejected, report the actual blocker instead
+  of retrying the same blocked access or bypassing the restriction.
 - Infer authorization from the user's goal and standing instructions. Carry
   necessary work through implementation, verification, commits, publication,
   and deployment without asking for separate approval at each step. Ask when
@@ -196,11 +206,51 @@ default. Agent availability alone is not a reason to reuse an agent.
 The user is the ultimate design judge. A plan or file list is not a design
 explanation.
 
-Before introducing a new public mechanism, provide code-backed evidence that
-existing mechanisms cannot satisfy the requirement. Establish the intended
-caller experience and its acceptance checks before implementation. Reopen the
-design decision whenever evidence contradicts its premise or implementation
-introduces another caller obligation.
+### Establish necessity before designing mechanisms
+
+- Start with the concrete user outcome and identify its source. Separate required
+  behavior and established correctness, security or compatibility obligations
+  from assumptions, preferences and possible future capabilities. An authored
+  plan, review recommendation or test does not independently establish a requirement.
+- Before adding a public concept, permission relationship, durable record or
+  caller step, answer: "If we omit this, which required case fails, and why can
+  the existing mechanism not handle it?" Account for its storage, APIs, caller
+  work, migration and cleanup. If only an imagined future feature fails, omit it.
+- When a proposed design creates a race, coordination problem or another caller
+  obligation, first reconsider the choice that created it. Remove an unnecessary
+  premise instead of adding successive mechanisms to make it work.
+- Preserve intentional simple product rules. Do not replace them with configurable
+  policy or a general framework for speculative flexibility. A stronger guarantee
+  is not automatically better; establish why the required outcome needs it.
+- Review necessity before implementation correctness. Give reviewers the original
+  requested outcome, not only the expanded plan. A design that is internally
+  consistent still fails review if its mechanisms solve unrequested problems.
+
+Before adding or splitting an endpoint, API field, permission relationship,
+durable record, caller step, or consumer-specific path, complete a written
+necessity check before the first edit or implementation assignment:
+
+- Separate the observed failure from the proposed fix. A consumer failing through
+  its current path does not establish that its provider lacks the capability or
+  that another endpoint is necessary.
+- Trace the shared owning mechanism and its relevant existing consumers through
+  code, contracts and available results. Include a valid case outside the failing
+  consumer; do not choose the architecture from one caller's symptom.
+- Compare reusing the existing mechanism, correcting or extending its owning
+  layer, and adding a separate mechanism. For each rejected existing option,
+  identify the exact required case it cannot support and the evidence why.
+  Distinguish verified limitations from assumptions and missing evidence.
+- Actively try to disprove the preferred addition: state what evidence would make
+  it unnecessary, then inspect the relevant existing path for that evidence.
+  Investigating how to implement the addition does not establish its necessity.
+
+If necessity remains unproven, continue investigation before implementation.
+Keep this check proportional to the change; use the pre-edit explanation and PR
+when applicable, without adding a permanent document or another approval step.
+Establish the intended caller experience and acceptance checks before editing.
+Review necessity before implementation correctness, including in delegated
+reviews. Reopen the decision when evidence contradicts its premise or the
+implementation introduces another caller obligation.
 
 Mechanical findings change no behavior or contract meaning; formatting,
 ordering, tests that only pin established behavior, and documentation that only
@@ -628,29 +678,37 @@ help assess behavior or risk.
 
 ### Pull requests
 
-The GitHub description is the review document. Write it for an engineer who
-has not worked in this subsystem and did not see the authoring chat or a
-parent pull request. Use only sections that add value; do not ship a
-Summary/Test-plan skeleton or unchecked checkboxes.
+Write a short, standalone explanation for a team member who does not know the
+subsystem or the authoring conversation. Lead with the concrete failure, why
+it matters, and the result this change provides.
 
-The body must make all of the following understandable in plain language.
-Define any unavoidable technical term by the concrete behavior it names:
+- Use common words and names already used in the repository. Describe the
+  actual action instead of naming an abstraction: write "how often the client
+  checks whether the query has finished," not "the polling cadence."
+- Explain the old and new behavior with a short example when useful. Name
+  the input, the failed result or timing, and the changed result. State when
+  an example comes from a test rather than a Production observation.
+- Explain why the chosen change solves the problem before implementation
+  details. Include only the ownership, caller behavior, contracts, tradeoffs,
+  and risks needed to assess it; do not narrate the code or list every file.
+- Keep the body to a few short paragraphs when that is enough. Use headings
+  and bullets only when they make it easier to read. Do not fill a template,
+  repeat the conclusion, or recount the work performed during the chat.
+- Include test evidence when it explains what the change proves. Report only
+  checks actually performed, distinguish a tested proposal from a verified
+  Production fix, and state meaningful verification gaps. Omit routine test
+  command lists and passing-check counts.
+- Explain compatibility, data migration, deployment order, mixed versions,
+  rollback, and manual actions when they affect this change. Do not add
+  routine rollout sections or boilerplate about requirements that do not apply.
+- Before publishing, reread the title and body as a newcomer. They must explain
+  what was broken, what changes, and what remains uncertain without the chat.
 
-- the observed problem and the user or system impact;
-- concrete before/after behavior;
-- which component owns each responsibility;
-- what callers send, what they receive, and which errors they can see;
-- compatibility, migration, deployment order, mixed versions, and rollback
-  when the change can affect a running system; say when none apply;
-- only validation that was actually performed;
-- the few contracts a reviewer should inspect first.
+A follow-up pull request must explain its own problem and before/after behavior;
+a link to an earlier PR is supporting context, not the explanation.
 
-A follow-up pull request must restate the before/after behavior of this
-diff. Linking a parent PR is not a substitute for that explanation.
-
-When creating or updating a GitHub pull request, follow the
-`author-pull-request` skill. Do not substitute a shorter body template from
-another git workflow.
+Follow the `author-pull-request` skill, applying these style rules instead of
+its routine validation, rollout, and no-migration statements.
 
 ### Release notes
 
@@ -682,7 +740,7 @@ another git workflow.
   application-independent: do not encode AURA-specific behavior under generic
   names. Before publication, inspect the complete diff, commit messages, branch
   name, and GitHub text; correct existing public descriptions when needed.
-- Before creating a pull request in any repository other than `aura`, `flow`,
+- Before creating a pull request in any repository other than `aura`, `flows`,
   `goa-ai`, `goa`, or `goa.design`, ask me for explicit permission. General
   instructions to proceed, finish, release, or deploy do not authorize PR
   creation in other repositories. This also applies to dependency fixes and
@@ -722,6 +780,11 @@ another git workflow.
   target with read-only checks, explain impact and recovery, and confirm the
   action is clearly authorized. Never use a broad directory, unresolved
   variable, or implicit environment as the destructive target.
+- When localdev data may be discarded, prefer replacing only the needed
+  database contents. Preserve the cluster, images, volumes, and running
+  services when that solves the problem. Permission to discard database data
+  does not by itself justify rebuilding localdev. If a database reset cannot
+  solve the problem, explain why before broader lifecycle changes.
 - Use a feature branch and review PR by default. Preserve unrelated changes
   during Git operations; never discard work or force-push as a shortcut.
 - Do not run `go clean -cache` during normal work.
