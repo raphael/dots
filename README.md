@@ -8,7 +8,7 @@ There are no submodules, plugin downloads, or system-level setup scripts.
 
 | Component | Files installed | Purpose |
 | --- | --- | --- |
-| `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md` | Shared personal instructions, including Codex's default global location |
+| `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.gemini/config/skills/author-pull-request/SKILL.md`, `~/.codex/skills/author-pull-request/SKILL.md` | Shared personal instructions and PR authoring skill across Codex and Antigravity |
 | `tmux` | `~/.tmux.conf` | Current Mac configuration: Ctrl-a prefix, vi navigation, clipboard copying, minimal status bar |
 | `starship` | `~/.config/starship.toml` | Current Gruvbox directory and Git prompt |
 

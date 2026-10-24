@@ -28,11 +28,21 @@ printf 'original prompt\n' > "$test_home/.config/starship.toml"
 [ "$(readlink "$test_home/.codex/AGENTS.md")" = "$test_dir/missing-instructions" ]
 
 "$repo_dir/install.sh" --target "$test_home" agents tmux starship
-for destination in AGENTS.md .codex/AGENTS.md .tmux.conf .config/starship.toml; do
+for destination in \
+    AGENTS.md \
+    .codex/AGENTS.md \
+    .gemini/GEMINI.md \
+    .gemini/config/skills/author-pull-request/SKILL.md \
+    .codex/skills/author-pull-request/SKILL.md \
+    .tmux.conf \
+    .config/starship.toml; do
     [ -L "$test_home/$destination" ]
 done
 cmp "$repo_dir/AGENTS.md" "$test_home/AGENTS.md"
 cmp "$repo_dir/AGENTS.md" "$test_home/.codex/AGENTS.md"
+cmp "$repo_dir/config/GEMINI.md" "$test_home/.gemini/GEMINI.md"
+cmp "$repo_dir/config/skills/author-pull-request/SKILL.md" "$test_home/.gemini/config/skills/author-pull-request/SKILL.md"
+cmp "$repo_dir/config/skills/author-pull-request/SKILL.md" "$test_home/.codex/skills/author-pull-request/SKILL.md"
 cmp "$repo_dir/config/tmux.conf" "$test_home/.tmux.conf"
 cmp "$repo_dir/config/starship.toml" "$test_home/.config/starship.toml"
 
@@ -63,6 +73,9 @@ fi
 "$repo_dir/install.sh" --target "$test_dir/default"
 [ -L "$test_dir/default/AGENTS.md" ]
 [ -L "$test_dir/default/.codex/AGENTS.md" ]
+[ -L "$test_dir/default/.gemini/GEMINI.md" ]
+[ -L "$test_dir/default/.gemini/config/skills/author-pull-request/SKILL.md" ]
+[ -L "$test_dir/default/.codex/skills/author-pull-request/SKILL.md" ]
 [ ! -e "$test_dir/default/.tmux.conf" ]
 [ ! -e "$test_dir/default/.config" ]
 
