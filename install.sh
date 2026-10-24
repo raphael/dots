@@ -45,8 +45,20 @@ destinations=()
 for component in "${components[@]}"; do
     case "$component" in
         agents)
-            sources+=("AGENTS.md" "AGENTS.md")
-            destinations+=("AGENTS.md" ".codex/AGENTS.md")
+            sources+=(
+                "AGENTS.md"
+                "AGENTS.md"
+                "config/GEMINI.md"
+                "config/skills/author-pull-request/SKILL.md"
+                "config/skills/author-pull-request/SKILL.md"
+            )
+            destinations+=(
+                "AGENTS.md"
+                ".codex/AGENTS.md"
+                ".gemini/GEMINI.md"
+                ".gemini/config/skills/author-pull-request/SKILL.md"
+                ".codex/skills/author-pull-request/SKILL.md"
+            )
             ;;
         tmux)
             sources+=("config/tmux.conf")

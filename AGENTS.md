@@ -8,6 +8,18 @@ platform safety. Explain any material conflict before editing.
 
 ## Working with the user
 
+- Reply to every new user message promptly while immediately advancing the work. Never end a turn with a bare "I will do X" acknowledgement that leaves the conversation idle waiting for another user prompt; launch the necessary parallel commands or edits in the same turn (or complete a quick read-only check and answer immediately) so the user gets a direct reply and work progresses without stalling.
+- In pull request descriptions and design explanations, combine a clear, plain-English narrative (what happens today and why it fails, what changes and what deliberately remains unchanged, and what tests/evidence prove the result vs. what still needs live verification) with judicious concrete code details (the owning functions, types, and contracts).
+- Before running a command, read the active sandbox permissions. When network
+  or host-service access is restricted, use `sandbox_permissions:
+  "require_escalated"` on the first call for authorized `kubectl`, Docker,
+  Tilt, localhost HTTP probes, and commands that require those services.
+  Do not run a predictably blocked sandboxed attempt just to obtain an error.
+  For other commands, use the sandbox unless a known restriction requires
+  escalation. Reuse established authorization without asking again; escalation
+  does not authorize unrelated actions or waive production safeguards. If
+  escalation is unavailable or rejected, report the actual blocker instead
+  of retrying the same blocked access or bypassing the restriction.
 - Infer authorization from the user's goal and standing instructions. Carry
   necessary work through implementation, verification, commits, publication,
   and deployment without asking for separate approval at each step. Ask when
@@ -22,12 +34,28 @@ platform safety. Explain any material conflict before editing.
   these reads or utility pods as satisfied by this standing authorization.
   This does not authorize data writes, repairs, migrations, IAM or credential
   changes, workload changes, or traffic changes.
-- Narrate work continuously, not only at decision gates. Before each action,
-  explain what you will do and why; after each result, explain what happened,
-  what it means, and what follows. Name concrete files, services, data, and
-  behavior so the session is understandable without reading tool output.
+- Give concise, natural progress updates in 1–2 short paragraphs only when
+  starting a new task and when it is done (or when a material finding or blocker
+  changes the plan). Do not comment on every single action, file read, edit, or
+  command in between, and do not use formulaic checklists. Lead with the
+  concrete outcome or finding and what the evidence showed (including what
+  remains unconfirmed), then state the next task you are starting and why.
 - Use plain language and no session-coined shorthand. Define unavoidable terms
   when first used and state the concrete behavior before its category label.
+- Before asking a design question, understand the mechanism: trace a concrete
+  caller request through the owning API or UI, saved definition, execution and
+  returned result. Reading a type definition alone is not enough. Establish who
+  chooses each value, how they supply it, which component owns it and which
+  callers use it. Investigate missing facts rather than turn them into user
+  preferences. Distinguish deployed behavior, unfinished implementation and a
+  proposal; never present a proposed setting as an existing control. First
+  explain the current flow and concrete problem, then the proposed change and
+  consequences, and finally the specific choice evidence cannot settle. Use one
+  representative example and the actual domain objects; keep the explanation
+  proportional to the decision. Do not ask whether to preserve an existing
+  capability when the agreed scope already requires preservation. If the user
+  says a question is unclear, revisit the underlying reasoning and missing
+  context before asking again; do not merely shorten or rename the options.
 - Assume the user cannot see subagent work. The primary agent must explain
   each significant conclusion in a self-contained, plain-English narrative:
   what happened, the concrete evidence, why it matters, and what happens next.
@@ -57,6 +85,18 @@ platform safety. Explain any material conflict before editing.
   searches, or tests for reassurance. Repeat a check when evidence is incomplete
   or ambiguous, relevant state has changed, or a consequential action or explicit
   verification requirement needs fresh evidence.
+- Choose the smallest test set that exercises the changed contract and affected
+  callers. Track test duration and reuse completed results. Do not run the entire
+  suite after each change; reserve it for integration checkpoints, required
+  acceptance checks, or evidence of broader risk.
+- Keep trackers concise and organized around meaningful outcome milestones.
+  Update them when a milestone closes, scope or a decision changes, or a real
+  blocker materially changes; do not rewrite them for individual checks,
+  commits, polls, or bookkeeping. Link detailed evidence once instead of
+  repeating it. Reconcile statuses and progress totals together, replacing stale
+  text instead of appending an update diary. Check for newly unblocked work
+  and start authorized next steps promptly, without making a tracker edit a
+  prerequisite or rereading the entire tracker after every result.
 - For live-system diagnostics, transient results, or failures that would be
   difficult or costly to reproduce, preserve bounded stdout and stderr before
   parsing, including partial output on timeout or failure. Use
@@ -69,6 +109,21 @@ platform safety. Explain any material conflict before editing.
   Secrets or customer content for convenience. If safe capture is impossible,
   resolve that limitation before a consequential probe rather than silently
   discarding the evidence needed to diagnose it.
+- Use an existing tested reader for saved command captures and read only the
+  filenames defined by their capture format. Check the recorded exit, timeout,
+  capture errors, output completeness, and process cleanup separately.
+  Nonempty stderr is not a failure condition: Go's `-work`, for example,
+  writes its build-directory diagnostic there. A verified capture or successful
+  command does not prove test assertions or a product outcome; verify those
+  results separately.
+- Before explaining a failure, inspect the exact failed check and its raw
+  evidence. State uncertainty instead of guessing the cause. A reader failure
+  does not change the captured command's outcome: preserve its status and
+  output, repair the reader, and reuse the capture. Never rerun a completed
+  command merely because result reading failed.
+- Resolve relative source paths against the named test workspace. Finish edits
+  before freezing test inputs, and review and record any later changes before
+  launching a command against the saved input list.
 - Compute hashes when verifying artifact identity or data preservation. Do not
   hash every routine read or status check.
 - Before a production write, migration, rollout, or traffic change, restate the
@@ -140,30 +195,35 @@ faithful to the original outcome, and delightful to use.
 
 ## Subagent model selection
 
-Choose explicitly among Luna 6, Sol 6.1, and Astra 6 for each new subagent.
-Use the least expensive model appropriate to the actual task; do not inherit
-the parent's model by default.
+Choose `Luna 6 / Haiku / Gemini 3.8` or `Sol 6.1 / Opus 5.5 / Gemini 4` (with
+high reasoning) explicitly for each new subagent. Use the least expensive model
+appropriate to the actual task; do not inherit the parent's model by default.
 
-- **Luna 6:** only the simplest mechanical tasks requiring no reasoning, such
-  as running specified read-only status checks and reporting their results.
+- **Luna 6 / Haiku / Gemini 3.8 (`flash` / `flash_lite`):** only the simplest
+  mechanical tasks requiring no reasoning, such as running specified read-only
+  CI, release, rollout, or evaluation status checks and reporting their results.
   No diagnosis, interpretation, design, coding, review, or production changes.
   If a check fails or needs judgment, return the evidence to a reasoning agent.
-- **Sol 6.1:** standard coding and execution tasks with well-defined requirements,
-  established contracts, and clear acceptance checks. This includes focused
-  implementation, routine test repairs, and following reviewed procedures.
-- **Astra 6:** tasks requiring advanced reasoning, including ambiguous root-cause
-  investigation, architectural decisions, difficult concurrency or persistence
-  problems, security analysis, and complex reviews across service contracts.
+- **Sol 6.1 / Opus 5.5 / Gemini 4 with high reasoning (`pro`):** all standard
+  coding, execution, and advanced reasoning tasks, including focused
+  implementation, documentation, routine test repairs, reviewed procedures,
+  ambiguous root-cause investigation, architectural decisions, difficult
+  concurrency or persistence problems, security analysis, and complex reviews
+  across service contracts. Configure high reasoning explicitly (for example,
+  `model: "gpt-6.1-sol"` with `reasoning_effort: "high"` on OpenAI runtimes, or
+  `Model: "pro"` / Gemini 4 High on Gemini and Claude runtimes).
+- Use Astra 6 only when the user explicitly requests it.
 
 Use `gpt-6.1-sol` for Sol 6.1 assignments; do not substitute `gpt-6-sol`.
 
 The parent agent chooses and configures each subagent's model. Subagents cannot
 choose or change the model they run, so do not include model-selection
 instructions or rationale in their assignments. Reassess when the task changes:
-the parent must assign advanced reasoning to Astra rather than extend a
-mechanical or well-defined assignment beyond its scope. Use the runtime's
-verified identifier for the selected model; do not invent an identifier or
-silently substitute a different model when the requested one is unavailable.
+the parent must assign advanced work to `Sol 6.1 / Opus 5.5 / Gemini 4` with
+high reasoning rather than extend a mechanical assignment beyond its scope. Use
+the runtime's verified identifier for the selected model; do not invent an
+identifier or silently substitute a different model when the requested one is
+unavailable.
 
 ## Subagent context
 
@@ -177,10 +237,71 @@ default. Agent availability alone is not a reason to reuse an agent.
 The user is the ultimate design judge. A plan or file list is not a design
 explanation.
 
-Before introducing a new public mechanism, provide code-backed evidence that
-existing mechanisms cannot satisfy the requirement. Establish the intended
-caller experience and its acceptance checks before implementation. Reopen the
-design decision whenever implementation introduces another caller obligation.
+### Establish necessity before designing mechanisms
+
+- Make simplicity the first design priority while preserving required behavior
+  and correctness. Treat every added state, stored copy, coordination step,
+  retry path, migration, setting or operator action as a reason to stop and
+  recheck the premise. Trace a concrete required case and try the existing
+  owner's mechanism first. Explain what fails without the addition before
+  implementing it. When complexity comes from an earlier design choice,
+  remove that choice instead of adding more machinery around it. Existing
+  code, plans and passing tests do not establish that the complexity is needed.
+- Start with the concrete user outcome and identify its source. Separate required
+  behavior and established correctness, security or compatibility obligations
+  from assumptions, preferences and possible future capabilities. An authored
+  plan, review recommendation or test does not independently establish a requirement.
+- Before adding a public concept, permission relationship, durable record or
+  caller step, answer: "If we omit this, which required case fails, and why can
+  the existing mechanism not handle it?" Account for its storage, APIs, caller
+  work, migration and cleanup. If only an imagined future feature fails, omit it.
+- When a proposed design creates a race, coordination problem or another caller
+  obligation, first reconsider the choice that created it. Remove an unnecessary
+  premise instead of adding successive mechanisms to make it work. Trace the
+  chain back to a user outcome or an independently established obligation; a
+  requirement introduced by our own flag, API, test or plan is not that evidence.
+- Distinguish deployment choices from facts owned by a running service. Obtain
+  owner-held facts through its API rather than asking operators or configuration
+  repositories to copy and synchronize them. Stored resource references remain
+  valid; do not confuse those references with another authoritative mapping.
+  If the read creates a startup cycle, reconsider completion and dependency
+  ownership before adding caches, bootstrap modes or manual setup steps.
+- Preserve intentional simple product rules. Do not replace them with configurable
+  policy or a general framework for speculative flexibility. A stronger guarantee
+  is not automatically better; establish why the required outcome needs it.
+- Review necessity before implementation correctness. Give reviewers the original
+  requested outcome, not only the expanded plan. A design that is internally
+  consistent still fails review if its mechanisms solve unrequested problems.
+  Review the complete cost across services, configuration, operator actions and
+  migration, including steps that each look reasonable alone. When a premise
+  fails, remove the mechanisms and documentation that depended on it; do not
+  merely move them, automate them or mark the same checklist complete.
+
+Before adding or splitting an endpoint, API field, permission relationship,
+durable record, caller step, or consumer-specific path, complete a written
+necessity check before the first edit or implementation assignment:
+
+- Separate the observed failure from the proposed fix. A consumer failing through
+  its current path does not establish that its provider lacks the capability or
+  that another endpoint is necessary.
+- Trace the shared owning mechanism and its relevant existing consumers through
+  code, contracts and available results. Include a valid case outside the failing
+  consumer; do not choose the architecture from one caller's symptom.
+- Compare reusing the existing mechanism, correcting or extending its owning
+  layer, and adding a separate mechanism. For each rejected existing option,
+  identify the exact required case it cannot support and the evidence why.
+  Distinguish verified limitations from assumptions and missing evidence.
+- Actively try to disprove the preferred addition: state what evidence would make
+  it unnecessary, then inspect the relevant existing path for that evidence.
+  Investigating how to implement the addition does not establish its necessity.
+
+If necessity remains unproven, continue investigation before implementation.
+Keep this check proportional to the change; use the pre-edit explanation and PR
+when applicable, without adding a permanent document or another approval step.
+Establish the intended caller experience and acceptance checks before editing.
+Review necessity before implementation correctness, including in delegated
+reviews. Reopen the decision when evidence contradicts its premise or the
+implementation introduces another caller obligation.
 
 Mechanical findings change no behavior or contract meaning; formatting,
 ordering, tests that only pin established behavior, and documentation that only
@@ -192,12 +313,14 @@ component ownership, migration, or external-system behavior:
 1. Establish that it causes the requested outcome or belongs to the authorized
    review scope. Report unrelated pre-existing smells to the user without
    creating external records unless the user expands scope.
-2. Explain the current behavior and evidence, separating verified facts from
-   assumptions and using a concrete example when the contract is not obvious.
+2. Demonstrate the normal end-to-end path through affected callers and existing
+   mechanisms, then isolate the failing variation or new requirement. Consult
+   relevant skill references; separate verified facts from assumptions. A failing
+   case alone does not prove a missing capability.
 3. State the exact before/after contract: what becomes required, derived,
    rejected, removed, or unchanged.
-4. Name the owning layer. If the current code contradicts that ownership model,
-   fix the legacy path rather than accommodate it.
+4. Name the owning layer and fix its shared mechanism rather than add a parallel
+   path that accommodates a local failure.
 5. State whether the contract becomes stronger or weaker. Optional fields,
    dual modes, presence-dependent behavior, and wider enums are presumptive
    weakenings; two honest methods beat one method with modes.
@@ -467,8 +590,31 @@ conclusion, and do not encode the limit in docs or tests before this gate passes
   the contract, implementation, docs, and tests together.
 - Normalize strings only when accepting external input whose contract makes
   whitespace insignificant; never blanket-apply `strings.TrimSpace`.
-- Keep docs in sync with behavior. Prefer durable concepts, ownership,
-  invariants, and user outcomes over implementation diary entries. When docs
+- Write all documentation following Google technical writing principles so both
+  humans and agents can understand the full flow without prior chat or PR
+  context:
+  - Use active voice and name the concrete actor, service, command, resource,
+    and data store at every step. State what triggers the step, which service or
+    store it calls, what data is read or saved, and what happens next.
+  - Replace local shorthand, vague nouns, and metaphors (`selection`,
+    `candidate worker group`, `accepted work`, `owner-issued references`,
+    `hydration`, `projection`, `fence`, `CAS`, `sidecar`, `receipt`, `shell`,
+    `bridge`) with explicit runtime facts. For example, write "worker pods from
+    the previous release finish workflows that are already running" instead of
+    "old workers finish accepted work," and name the exact version tag,
+    `ConfigMap`, or database collection where references are saved.
+  - Define domain or platform concepts (such as an "agent revision" or a
+    Kubernetes custom resource) on first use in a document before relying on the
+    term.
+  - Use consistent vocabulary across the repository and aligned platform
+    standards (such as the CrossnoKaye Golden Path vocabulary in
+    `~/src/golden-path` when applicable); do not invent synonyms for established
+    domain objects.
+- Keep docs in sync with current behavior, concise, and free of historical
+  noise. Describe the present system state, ownership, invariants, and user
+  outcomes; never append PR changelogs, rollout diaries, incident timelines, or
+  completed migration phases. Replace outdated text in place and delete obsolete
+  sections while preserving cross-referenced `#anchor` targets. When docs
   overlap, make one source authoritative and link to it instead of duplicating
   long contracts.
 - For text-only documentation changes, check content accuracy, links, and the
@@ -606,29 +752,58 @@ help assess behavior or risk.
 
 ### Pull requests
 
-The GitHub description is the review document. Write it for an engineer who
-has not worked in this subsystem and did not see the authoring chat or a
-parent pull request. Use only sections that add value; do not ship a
-Summary/Test-plan skeleton or unchecked checkboxes.
+Write a short, standalone explanation for a team member who does not know the
+subsystem or the authoring conversation. Lead with the concrete failure, why
+it matters, and the result this change provides.
 
-The body must make all of the following understandable in plain language.
-Define any unavoidable technical term by the concrete behavior it names:
+- Use common words and names already used in the repository. Describe the
+  actual action instead of naming an abstraction: write "how often the client
+  checks whether the query has finished," not "the polling cadence."
+- Describe test requests by their concrete inputs and expected behavior. Do not
+  use personal or conversation-specific shorthand such as "Adam's prompt"; a
+  reviewer must understand the scenario without this chat.
+- Explain the old and new behavior with a short example when useful. Name
+  the input, the failed result or timing, and the changed result. State when
+  an example comes from a test rather than a Production observation.
+- Explain why the chosen change solves the problem before implementation
+  details. Include only the ownership, caller behavior, contracts, tradeoffs,
+  and risks needed to assess it; do not narrate the code or list every file.
+- Keep the body to a few short paragraphs when that is enough. Use headings
+  and bullets only when they make it easier to read. Do not fill a template,
+  repeat the conclusion, or recount the work performed during the chat.
+- Include test evidence when it explains what the change proves. Report only
+  checks actually performed, distinguish a tested proposal from a verified
+  Production fix, and state meaningful verification gaps. Omit routine test
+  command lists and passing-check counts.
+- Explain compatibility, data migration, deployment order, mixed versions,
+  rollback, and manual actions when they affect this change. Do not add
+  routine rollout sections or boilerplate about requirements that do not apply.
+- Draft from the reader's starting point, not the investigation notes. First
+  explain the affected feature, the observed failure and its consequence, then
+  the cause and changed behavior. Give a service's role before relying on its
+  name or acronym. The reader must not need the chat, a parent PR or the diff
+  to understand the problem and result.
+- Preserve precision with concrete facts: who sends what, which check fails,
+  what is saved or returned, and what changes. Internal names, code symbols and
+  protocol terms belong only where they help assess the fix; explain each in
+  ordinary language before using it. For example, replace "record the terminal
+  outcome" with "save the request's final success or failure."
+- Omit debugging history, repaired test fixtures and internal procedure details
+  unless they explain a remaining risk or a required deployment action. State
+  what verification proves and what is still unverified; do not substitute a
+  list of testing mechanisms for that explanation.
+- Before publishing, read the title and body without the diff or chat. Check
+  that a teammate unfamiliar with the subsystem can answer: What failed and
+  why does it matter? Why did it fail? What changes? What evidence and limits
+  support the claim? Explain or remove every internal term that prevents those
+  answers. If revising a rejected description, change its explanatory structure
+  before polishing individual words.
 
-- the observed problem and the user or system impact;
-- concrete before/after behavior;
-- which component owns each responsibility;
-- what callers send, what they receive, and which errors they can see;
-- compatibility, migration, deployment order, mixed versions, and rollback
-  when the change can affect a running system; say when none apply;
-- only validation that was actually performed;
-- the few contracts a reviewer should inspect first.
+A follow-up pull request must explain its own problem and before/after behavior;
+a link to an earlier PR is supporting context, not the explanation.
 
-A follow-up pull request must restate the before/after behavior of this
-diff. Linking a parent PR is not a substitute for that explanation.
-
-When creating or updating a GitHub pull request, follow the
-`author-pull-request` skill. Do not substitute a shorter body template from
-another git workflow.
+Follow the `author-pull-request` skill, applying these style rules instead of
+its routine validation, rollout, and no-migration statements.
 
 ### Release notes
 
@@ -660,10 +835,14 @@ another git workflow.
   application-independent: do not encode AURA-specific behavior under generic
   names. Before publication, inspect the complete diff, commit messages, branch
   name, and GitHub text; correct existing public descriptions when needed.
-- Before creating a pull request in any repository other than `aura`, `flow`,
-  `goa-ai`, or `goa`, ask me for explicit permission. General instructions to
-  proceed, finish, release, or deploy do not authorize PR creation in other
-  repositories. This also applies to dependency fixes and upstream contributions.
+- Before creating a pull request in any repository other than `aura`, `flows`,
+  `goa-ai`, `goa`, `goa.design`, or CrossnoKaye-owned Temporal repositories
+  and forks, ask me for explicit permission. The Temporal allowance includes
+  `crossnokaye/temporal` and `crossnokaye/temporal-worker-controller`.
+  It permits opening PRs without another question; merge and deployment
+  authorization still comes from the task. General instructions to proceed,
+  finish, release, or deploy do not authorize PR creation in other repositories.
+  This also applies to dependency fixes and upstream contributions.
 - Make GitHub writes only through the locally authenticated `gh` CLI, never an
   agent app or connector. Before handoff, verify that GitHub writes and commits
   created or published during the task are attributed to the user; never rewrite
@@ -677,28 +856,48 @@ another git workflow.
   `codex/`, `gpt/`, or `claude/`. Use branch names that describe the task instead.
 - Before merging, verify every review comment against the current diff; fix
   confirmed findings and explicitly resolve or explain the rest.
-- After task work is finished, its branch is pushed, and its pull request is
-  confirmed merged, leave the task's clean local repository on the merged
-  target branch and fast-forward it from the remote. Read the pull request's
-  base branch instead of assuming it is named `main`; for example, Goa work may
-  target `v3`. Never switch or pull a dirty user worktree;
-  stop and report the local changes instead.
 
-## Safety
+## Isolated working clones and Git safety
 
-- Preserve unrelated user changes in a dirty worktree. Do not overwrite,
-  discard, reformat, or include them in the task's changes.
-- Create temporary or isolated working clones under `~/src`, never `/tmp`,
-  `/private/tmp`, or another system temporary directory. Once the work in a
-  temporary clone is fully complete (its pull request is merged or the task is
-  abandoned) and the clone has no uncommitted or unpushed changes, delete the
-  clone directory. This is standing authorization for that deletion; before
-  deleting, verify with `git status` and `git log @{upstream}..` that nothing
-  would be lost, and stop and report instead if anything is unpushed.
+- Keep the primary checkout (`~/src/<repo>`, such as `~/src/aura`) clean and in
+  sync with the remote default branch (`origin/main`, or the repository's base
+  branch such as `v3` for Goa) at all times.
+- Run each task or write-enabled agent in its own isolated clone under `~/src`
+  (for example, `~/src/<repo>-<task>`, created from `origin` with
+  `git clone --reference ~/src/<repo> <remote-url> ~/src/<repo>-<task>`), never
+  `/tmp`, `/private/tmp`, or another system temporary directory, unless the user
+  explicitly asks to edit `~/src/<repo>` in place. Never have multiple agents
+  edit files or run Git commands in the same working tree concurrently.
+- Never switch branches, reset, restore, clean, stash, or use Git ref/index
+  plumbing (`git symbolic-ref`, `git update-ref`, `git read-tree`) to change
+  `HEAD` in a shared primary checkout (`~/src/<repo>`). If `~/src/<repo>` has
+  unexpected local modifications, stop and report them rather than overwriting
+  or including them.
+- Inside the task's dedicated clone, branch directly from the fetched target
+  base (`git fetch origin <base> && git switch -c <branch> origin/<base>`).
+  Stage only the explicit file paths changed for the task (never blind
+  `git add -u` or `git add .`). Before every `git push`, `gh pr create`, and
+  `gh pr merge`, run `git diff --stat origin/<base>...HEAD` and verify that
+  every changed file belongs to the task; stop immediately if any unexpected
+  file appears.
+- When the task completes (its pull request is confirmed merged or the task is
+  abandoned):
+  1. Verify in the temporary clone with `git status` and `git log @{upstream}..`
+     that no uncommitted or unpushed work would be lost (stop and report if
+     anything is unpushed), then delete the temporary clone directory
+     (`~/src/<repo>-<task>`). This is standing authorization for that deletion.
+  2. Fast-forward the clean primary checkout (`~/src/<repo>`) to the latest
+     remote target branch (`git -C ~/src/<repo> fetch origin <base> && git -C ~/src/<repo> pull --ff-only origin <base>`)
+     so `~/src/<repo>` remains clean and in sync with the remote base branch.
 - Before a destructive filesystem, database, or cloud action, resolve the exact
   target with read-only checks, explain impact and recovery, and confirm the
   action is clearly authorized. Never use a broad directory, unresolved
   variable, or implicit environment as the destructive target.
+- When localdev data may be discarded, prefer replacing only the needed
+  database contents. Preserve the cluster, images, volumes, and running
+  services when that solves the problem. Permission to discard database data
+  does not by itself justify rebuilding localdev. If a database reset cannot
+  solve the problem, explain why before broader lifecycle changes.
 - Use a feature branch and review PR by default. Preserve unrelated changes
   during Git operations; never discard work or force-push as a shortcut.
 - Do not run `go clean -cache` during normal work.
