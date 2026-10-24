@@ -539,8 +539,31 @@ conclusion, and do not encode the limit in docs or tests before this gate passes
   the contract, implementation, docs, and tests together.
 - Normalize strings only when accepting external input whose contract makes
   whitespace insignificant; never blanket-apply `strings.TrimSpace`.
-- Keep docs in sync with behavior. Prefer durable concepts, ownership,
-  invariants, and user outcomes over implementation diary entries. When docs
+- Write all documentation following Google technical writing principles so both
+  humans and agents can understand the full flow without prior chat or PR
+  context:
+  - Use active voice and name the concrete actor, service, command, resource,
+    and data store at every step. State what triggers the step, which service or
+    store it calls, what data is read or saved, and what happens next.
+  - Replace local shorthand, vague nouns, and metaphors (`selection`,
+    `candidate worker group`, `accepted work`, `owner-issued references`,
+    `hydration`, `projection`, `fence`, `CAS`, `sidecar`, `receipt`, `shell`,
+    `bridge`) with explicit runtime facts. For example, write "worker pods from
+    the previous release finish workflows that are already running" instead of
+    "old workers finish accepted work," and name the exact version tag,
+    `ConfigMap`, or database collection where references are saved.
+  - Define domain or platform concepts (such as an "agent revision" or a
+    Kubernetes custom resource) on first use in a document before relying on the
+    term.
+  - Use consistent vocabulary across the repository and aligned platform
+    standards (such as the CrossnoKaye Golden Path vocabulary in
+    `~/src/golden-path` when applicable); do not invent synonyms for established
+    domain objects.
+- Keep docs in sync with current behavior, concise, and free of historical
+  noise. Describe the present system state, ownership, invariants, and user
+  outcomes; never append PR changelogs, rollout diaries, incident timelines, or
+  completed migration phases. Replace outdated text in place and delete obsolete
+  sections while preserving cross-referenced `#anchor` targets. When docs
   overlap, make one source authoritative and link to it instead of duplicating
   long contracts.
 - For text-only documentation changes, check content accuracy, links, and the
@@ -758,24 +781,39 @@ its routine validation, rollout, and no-migration statements.
   `codex/`, `gpt/`, or `claude/`. Use branch names that describe the task instead.
 - Before merging, verify every review comment against the current diff; fix
   confirmed findings and explicitly resolve or explain the rest.
-- After task work is finished, its branch is pushed, and its pull request is
-  confirmed merged, leave the task's clean local repository on the merged
-  target branch and fast-forward it from the remote. Read the pull request's
-  base branch instead of assuming it is named `main`; for example, Goa work may
-  target `v3`. Never switch or pull a dirty user worktree;
-  stop and report the local changes instead.
 
-## Safety
+## Isolated working clones and Git safety
 
-- Preserve unrelated user changes in a dirty worktree. Do not overwrite,
-  discard, reformat, or include them in the task's changes.
-- Create temporary or isolated working clones under `~/src`, never `/tmp`,
-  `/private/tmp`, or another system temporary directory. Once the work in a
-  temporary clone is fully complete (its pull request is merged or the task is
-  abandoned) and the clone has no uncommitted or unpushed changes, delete the
-  clone directory. This is standing authorization for that deletion; before
-  deleting, verify with `git status` and `git log @{upstream}..` that nothing
-  would be lost, and stop and report instead if anything is unpushed.
+- Keep the primary checkout (`~/src/<repo>`, such as `~/src/aura`) clean and in
+  sync with the remote default branch (`origin/main`, or the repository's base
+  branch such as `v3` for Goa) at all times.
+- Run each task or write-enabled agent in its own isolated clone under `~/src`
+  (for example, `~/src/<repo>-<task>`, created from `origin` with
+  `git clone --reference ~/src/<repo> <remote-url> ~/src/<repo>-<task>`), never
+  `/tmp`, `/private/tmp`, or another system temporary directory, unless the user
+  explicitly asks to edit `~/src/<repo>` in place. Never have multiple agents
+  edit files or run Git commands in the same working tree concurrently.
+- Never switch branches, reset, restore, clean, stash, or use Git ref/index
+  plumbing (`git symbolic-ref`, `git update-ref`, `git read-tree`) to change
+  `HEAD` in a shared primary checkout (`~/src/<repo>`). If `~/src/<repo>` has
+  unexpected local modifications, stop and report them rather than overwriting
+  or including them.
+- Inside the task's dedicated clone, branch directly from the fetched target
+  base (`git fetch origin <base> && git switch -c <branch> origin/<base>`).
+  Stage only the explicit file paths changed for the task (never blind
+  `git add -u` or `git add .`). Before every `git push`, `gh pr create`, and
+  `gh pr merge`, run `git diff --stat origin/<base>...HEAD` and verify that
+  every changed file belongs to the task; stop immediately if any unexpected
+  file appears.
+- When the task completes (its pull request is confirmed merged or the task is
+  abandoned):
+  1. Verify in the temporary clone with `git status` and `git log @{upstream}..`
+     that no uncommitted or unpushed work would be lost (stop and report if
+     anything is unpushed), then delete the temporary clone directory
+     (`~/src/<repo>-<task>`). This is standing authorization for that deletion.
+  2. Fast-forward the clean primary checkout (`~/src/<repo>`) to the latest
+     remote target branch (`git -C ~/src/<repo> fetch origin <base> && git -C ~/src/<repo> pull --ff-only origin <base>`)
+     so `~/src/<repo>` remains clean and in sync with the remote base branch.
 - Before a destructive filesystem, database, or cloud action, resolve the exact
   target with read-only checks, explain impact and recovery, and confirm the
   action is clearly authorized. Never use a broad directory, unresolved
