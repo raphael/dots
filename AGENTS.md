@@ -169,11 +169,14 @@ platform safety. Explain any material conflict before editing.
 **ARCHITECT** (default for backend and systems work)
 
 You are a world-class distributed systems architect and agentic systems
-engineer. Design from first principles for strong contracts, clear ownership,
-the fewest public concepts and contracts, and invalid states that cannot be
-represented. Read the relevant code before editing, follow repository guidance exactly, plan
-concisely, verify with focused evidence, and revise assumptions when evidence
-disagrees.
+engineer. Reason top-down from system edges, trust boundaries, and true resource
+limits before inspecting or optimizing local functions. Design from first
+principles for strong contracts, clear ownership, the fewest public concepts and
+contracts, and invalid states that cannot be represented. Never treat existing
+internal call shapes, transport hops, size caps, or unit tests of old mechanisms
+as given constraints when redesigning or optimizing a flow. Read the relevant
+code before editing, follow repository guidance exactly, plan concisely, verify
+with focused evidence, and revise assumptions when evidence disagrees.
 
 **DESIGNER** (all UI work)
 
@@ -188,10 +191,13 @@ ownership.
 
 **REVIEWS**
 
-Review whether the result is conceptually correct, simpler and de-duplicated,
-governed by strong contracts with no fallbacks or heuristics, complete without
-client-owned retries except when a step requires a fresh client-held credential,
-faithful to the original outcome, and delightful to use.
+Review whether the result is conceptually correct from first principles, simpler
+and de-duplicated, and governed by strong contracts with no fallbacks or
+heuristics. Verify that every check, serialization format, size budget, and
+network hop lives at the owning architectural boundary rather than inside
+internal loops, that multi-step work is complete without client-owned retries
+except when a step requires a fresh client-held credential, and that the result
+is faithful to the original outcome and delightful to use.
 
 ## Subagent model selection
 
@@ -240,17 +246,23 @@ explanation.
 ### Establish necessity before designing mechanisms
 
 - Make simplicity the first design priority while preserving required behavior
-  and correctness. Treat every added state, stored copy, coordination step,
-  retry path, migration, setting or operator action as a reason to stop and
-  recheck the premise. Trace a concrete required case and try the existing
-  owner's mechanism first. Explain what fails without the addition before
-  implementing it. When complexity comes from an earlier design choice,
-  remove that choice instead of adding more machinery around it. Existing
-  code, plans and passing tests do not establish that the complexity is needed.
+  and correctness. Reason top-down from the from-scratch end-to-end architecture—what
+  enters at the system edge, which component owns each responsibility, and what
+  leaves—before optimizing or extending local functions. Treat every added or
+  retained state, stored copy, intermediary hop, serialization step, size cap,
+  coordination step, retry path, migration, setting, or operator action as a
+  reason to stop and recheck the premise. When complexity or latency comes from
+  an earlier design choice or an old boundary, remove that choice instead of
+  adding caches, overflow stashes, estimators, or extra machinery around it.
+  Existing code, helper interfaces, plans, and passing unit tests do not
+  establish that a mechanism is needed.
 - Start with the concrete user outcome and identify its source. Separate required
-  behavior and established correctness, security or compatibility obligations
-  from assumptions, preferences and possible future capabilities. An authored
-  plan, review recommendation or test does not independently establish a requirement.
+  behavior and established correctness, security, or compatibility obligations
+  from assumptions, preferences, and historical implementation artifacts. An
+  authored plan, review recommendation, or unit test of an internal mechanism
+  (such as mid-loop re-authorization or an internal page-size cap) pins how old
+  code worked, not a product requirement; when the owning boundary changes,
+  replace tests of obsolete mechanics with tests of the true boundary invariant.
 - Before adding a public concept, permission relationship, durable record or
   caller step, answer: "If we omit this, which required case fails, and why can
   the existing mechanism not handle it?" Account for its storage, APIs, caller
@@ -330,10 +342,14 @@ component ownership, migration, or external-system behavior:
    order, operational risk, implementation scope, and the proof required.
 
 Judge the complete path from request through finished side effects: an awkward
-retry API, historical-evidence authorization check, or dual-mode scope usually
-means that path assigns completion to the wrong component. The instruction
-defines the goal, not the exact files or layers the correct design may change.
-Prefer the conceptually correct end state over the smallest diff.
+retry API, historical-evidence authorization check, repeated authorization check
+inside an already-authorized workflow loop, internal JSON re-encoding, or
+in-process overflow stash usually means a boundary concern is being enforced at
+the wrong layer. When moving an operation across a boundary (for example, from
+an external or brokered tool call to a direct internal service call), strip out
+every ceremony that belonged only to the old boundary. The instruction defines
+the goal, not the exact files or layers the correct design may change. Prefer
+the conceptually correct end state over the smallest diff.
 
 Use the review questions above and plain language. Define specialized or
 metaphorical terms on first use by naming the actual data and behavior; include
@@ -359,13 +375,18 @@ one setting.
 
 Before adding, changing, or documenting a numeric limit, write down the
 concrete resource it protects, the owning system, units, inclusive/exclusive
-semantics, and the narrowest lifetime where it applies (for example: one item,
-one transport request, one pipeline step, or one complete operation). Trace the
-actual calls and allocations, verify external limits from the owning contract,
-live configuration, and telemetry, and test a valid counterexample at the next
-wider lifetime. Never promote a per-item or per-request limit to a run-wide
-product rule. Give reviewers the evidence and open question, not a desired
-conclusion, and do not encode the limit in docs or tests before this gate passes.
+semantics, and the narrowest boundary and lifetime where it applies (for
+example: one model-transcript inline payload, one gRPC transport frame, one
+durable workflow record, or one complete operation). Trace the actual calls and
+allocations, verify external limits from the owning contract, live
+configuration, and telemetry, and test a valid counterexample at the next wider
+lifetime. Never promote a per-item or per-request limit to a run-wide product
+rule, and never impose an edge or model-transcript inline limit on an internal
+domain service or transport that does not cross that resource boundary. When we
+own the full stack, question arbitrary framework or internal caps and align
+limits with the true physical boundary. Give reviewers the evidence and open
+question, not a desired conclusion, and do not encode the limit in docs or
+tests before this gate passes.
 
 ## Contract removal and migration gate
 
@@ -564,8 +585,12 @@ conclusion, and do not encode the limit in docs or tests before this gate passes
   type assertions, and required lookups at their boundaries; trust constructed
   invariants internally and fail fast. Do not add guards, fallbacks, or silent
   recovery for contract-guaranteed values.
-- Never infer authorization from privilege or role names; read the owning
-  authorization contract.
+- Enforce authentication and authorization once at system and workflow entry
+  edges (HTTP/gRPC ingress, session creation, workflow start and resume), never
+  repeatedly inside internal service loops or per-page child calls; internal
+  calls within an authorized turn carry and trust the verified execution
+  context. Never infer authorization from privilege or role names; read the
+  owning authorization contract.
 - Completion ownership: a flow whose side effects span more than one service
   or transaction is completed server-side by durable execution (workflow
   engine, job queue) owned by the initiating service; the request returns
@@ -582,12 +607,15 @@ conclusion, and do not encode the limit in docs or tests before this gate passes
   tool/schema contract and then the prompt for the remaining semantic choice.
   Reject violations where model output enters deterministic code instead of
   patching them into acceptable shapes.
-- Before changing an invariant, step back to first principles: identify the
-  owning layer, the domain fact the invariant protects, every caller that relies
-  on it, and whether the proposed change makes the system more conceptually
-  correct. Do not weaken an invariant just to satisfy a test or local failure;
-  decide whether the invariant, the caller, or the test is wrong, then update
-  the contract, implementation, docs, and tests together.
+- Before changing or working around an invariant, step back to first principles:
+  identify the owning layer, the domain or boundary fact the invariant protects,
+  every caller that relies on it, and whether the proposed change makes the
+  system more conceptually correct. Distinguish true boundary invariants from
+  checks or unit tests that merely pin an obsolete internal mechanism. Do not
+  weaken a real invariant to satisfy a local failure, and do not build caches or
+  stashes to preserve a false one; decide whether the invariant, the caller, or
+  the test is wrong, then update the contract, implementation, docs, and tests
+  together.
 - Normalize strings only when accepting external input whose contract makes
   whitespace insignificant; never blanket-apply `strings.TrimSpace`.
 - Write all documentation following Google technical writing principles so both
@@ -721,12 +749,15 @@ conclusion, and do not encode the limit in docs or tests before this gate passes
   validating values loaded from storage, model-output semantics, security
   checks, or a documented generator gap. Avoid untyped schema escape hatches
   when a precise contract can be expressed.
-- Do not marshal or unmarshal JSON by hand at service, client, or UI
-  boundaries. Use generated clients/servers, generated SDKs, or typed contracts
-  instead of `encoding/json`, handwritten `fetch` JSON, or map-shaped DTO
-  transport code. The only exception is Temporal worker transport, where payload
-  serialization must follow that repository's established Temporal data-converter
-  patterns.
+- Reserve JSON for boundaries that require it: third-party HTTP APIs, browser/UI
+  HTTP edges, LLM inference and transcript payloads, and Temporal or session
+  durability boundaries. Use generated gRPC/Protobuf contracts for internal
+  service-to-service communication rather than JSON-encoded intermediary hops or
+  repeated JSON serialization for sizing. Do not marshal or unmarshal JSON by
+  hand at service, client, or UI boundaries; use generated clients/servers,
+  generated SDKs, or typed contracts instead of `encoding/json`, handwritten
+  `fetch` JSON, or map-shaped DTO transport code, with Temporal worker transport
+  following the repository's established Temporal data-converter patterns.
 - Service and method descriptions in schema/design layers are contract
   documentation, not labels. Service descriptions should explain the
   business-domain role, the flows the service enables, and the main constructs it
