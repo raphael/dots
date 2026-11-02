@@ -1,4 +1,6 @@
 brew "gh"
 brew "ripgrep"
 brew "starship"
-brew "tmux"
+brew "zellij"
+cask "ghostty"
+cask "font-iosevka-term-nerd-font"

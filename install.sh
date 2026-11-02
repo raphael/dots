@@ -9,7 +9,7 @@ dry_run=false
 components=()
 
 usage() {
-    printf 'Usage: %s [--dry-run] [--target /absolute/home] [agents|tmux|starship ...]\n' "$0"
+    printf 'Usage: %s [--dry-run] [--target /absolute/home] [agents|tmux|starship|zellij|ghostty ...]\n' "$0"
 }
 
 while [ "$#" -gt 0 ]; do
@@ -24,7 +24,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         --help|-h) usage; exit 0 ;;
-        agents|tmux|starship) components+=("$1") ;;
+        agents|tmux|starship|zellij|ghostty) components+=("$1") ;;
         *) printf 'Unknown option or component: %s\n' "$1" >&2; usage >&2; exit 1 ;;
     esac
     shift
@@ -67,6 +67,16 @@ for component in "${components[@]}"; do
         starship)
             sources+=("config/starship.toml")
             destinations+=(".config/starship.toml")
+            ;;
+        zellij)
+            sources+=("config/zellij.kdl")
+            destinations+=(".config/zellij/config.kdl")
+            ;;
+        ghostty)
+            # Ghostty on macOS also reads ~/.config/ghostty/config; using only
+            # this path keeps one file in charge of its settings.
+            sources+=("config/ghostty")
+            destinations+=("Library/Application Support/com.mitchellh.ghostty/config")
             ;;
     esac
 done

@@ -11,9 +11,11 @@ There are no submodules, plugin downloads, or system-level setup scripts.
 | `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.gemini/config/skills/author-pull-request/SKILL.md`, `~/.codex/skills/author-pull-request/SKILL.md` | Shared personal instructions and PR authoring skill across Codex and Antigravity |
 | `tmux` | `~/.tmux.conf` | Current Mac configuration: Ctrl-a prefix, vi navigation, clipboard copying, minimal status bar |
 | `starship` | `~/.config/starship.toml` | Current Gruvbox directory and Git prompt |
+| `zellij` | `~/.config/zellij/config.kdl` | Terminal workspace: custom keybindings, Gruvbox Dark theme matching the prompt, rounded pane frames |
+| `ghostty` | `~/Library/Application Support/com.mitchellh.ghostty/config` | Terminal: IosevkaTerm Nerd Font, Gruvbox Dark, window padding, Option sends Alt for zellij bindings |
 
-`Brewfile` lists the small set of command-line tools used here. It is not an
-inventory of every application installed on this computer.
+`Brewfile` lists the small set of tools, apps, and fonts these files use. It is
+not an inventory of every application installed on this computer.
 
 ## Install
 
@@ -33,8 +35,8 @@ in each project's own `AGENTS.md`.
 Other components are explicit choices:
 
 ```sh
-./install.sh --dry-run tmux starship
-./install.sh tmux starship
+./install.sh --dry-run starship zellij ghostty
+./install.sh starship zellij ghostty
 ```
 
 The installer reports each link. Existing files and symlinks are moved into a
@@ -65,6 +67,10 @@ change shell startup files or reload running applications.
 - **Starship:** use a Nerd Font in your terminal and add
   `eval "$(starship init zsh)"` to `~/.zshrc` if it is not already present.
   Start a new shell to activate it.
+- **zellij:** running sessions reload `~/.config/zellij/config.kdl` when it
+  changes; new sessions load it at start.
+- **Ghostty:** press Cmd+Shift+comma to reload the configuration, or open a new
+  window. Its font comes from the `font-iosevka-term-nerd-font` cask.
 
 The tmux clipboard bindings use macOS `pbcopy`.
 
