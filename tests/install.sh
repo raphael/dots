@@ -8,7 +8,7 @@ test_dir=$(mktemp -d "${TMPDIR:-/tmp}/dots-test.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 test_home="$test_dir/home with spaces"
 
-"$repo_dir/install.sh" --target "$test_home" --dry-run agents tmux starship
+"$repo_dir/install.sh" --target "$test_home" --dry-run agents tmux starship zellij ghostty
 [ ! -e "$test_home" ]
 
 if "$repo_dir/install.sh" --target "$test_home" agents nonexistent; then
@@ -22,12 +22,15 @@ printf 'original instructions\n' > "$test_home/AGENTS.md"
 ln -s "$test_dir/missing-instructions" "$test_home/.codex/AGENTS.md"
 printf 'original tmux settings\n' > "$test_home/.tmux.conf"
 printf 'original prompt\n' > "$test_home/.config/starship.toml"
-"$repo_dir/install.sh" --target "$test_home" --dry-run agents tmux starship
+mkdir -p "$test_home/.config/zellij" "$test_home/Library/Application Support/com.mitchellh.ghostty"
+printf 'original zellij settings\n' > "$test_home/.config/zellij/config.kdl"
+printf 'original ghostty settings\n' > "$test_home/Library/Application Support/com.mitchellh.ghostty/config"
+"$repo_dir/install.sh" --target "$test_home" --dry-run agents tmux starship zellij ghostty
 [ ! -L "$test_home/AGENTS.md" ]
 [ "$(cat "$test_home/AGENTS.md")" = 'original instructions' ]
 [ "$(readlink "$test_home/.codex/AGENTS.md")" = "$test_dir/missing-instructions" ]
 
-"$repo_dir/install.sh" --target "$test_home" agents tmux starship
+"$repo_dir/install.sh" --target "$test_home" agents tmux starship zellij ghostty
 for destination in \
     AGENTS.md \
     .codex/AGENTS.md \
@@ -35,7 +38,9 @@ for destination in \
     .gemini/config/skills/author-pull-request/SKILL.md \
     .codex/skills/author-pull-request/SKILL.md \
     .tmux.conf \
-    .config/starship.toml; do
+    .config/starship.toml \
+    .config/zellij/config.kdl \
+    "Library/Application Support/com.mitchellh.ghostty/config"; do
     [ -L "$test_home/$destination" ]
 done
 cmp "$repo_dir/AGENTS.md" "$test_home/AGENTS.md"
@@ -45,6 +50,8 @@ cmp "$repo_dir/config/skills/author-pull-request/SKILL.md" "$test_home/.gemini/c
 cmp "$repo_dir/config/skills/author-pull-request/SKILL.md" "$test_home/.codex/skills/author-pull-request/SKILL.md"
 cmp "$repo_dir/config/tmux.conf" "$test_home/.tmux.conf"
 cmp "$repo_dir/config/starship.toml" "$test_home/.config/starship.toml"
+cmp "$repo_dir/config/zellij.kdl" "$test_home/.config/zellij/config.kdl"
+cmp "$repo_dir/config/ghostty" "$test_home/Library/Application Support/com.mitchellh.ghostty/config"
 
 backups=("$test_home"/.dots-backup.*)
 [ "${#backups[@]}" -eq 1 ]
@@ -53,8 +60,10 @@ backup_dir=${backups[0]}
 [ "$(readlink "$backup_dir/.codex/AGENTS.md")" = "$test_dir/missing-instructions" ]
 [ "$(cat "$backup_dir/.tmux.conf")" = 'original tmux settings' ]
 [ "$(cat "$backup_dir/.config/starship.toml")" = 'original prompt' ]
+[ "$(cat "$backup_dir/.config/zellij/config.kdl")" = 'original zellij settings' ]
+[ "$(cat "$backup_dir/Library/Application Support/com.mitchellh.ghostty/config")" = 'original ghostty settings' ]
 
-"$repo_dir/install.sh" --target "$test_home" agents tmux starship
+"$repo_dir/install.sh" --target "$test_home" agents tmux starship zellij ghostty
 backups=("$test_home"/.dots-backup.*)
 [ "${#backups[@]}" -eq 1 ]
 
@@ -78,5 +87,6 @@ fi
 [ -L "$test_dir/default/.codex/skills/author-pull-request/SKILL.md" ]
 [ ! -e "$test_dir/default/.tmux.conf" ]
 [ ! -e "$test_dir/default/.config" ]
+[ ! -e "$test_dir/default/Library" ]
 
 printf 'Installer checks passed.\n'

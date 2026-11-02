@@ -1,0 +1,16 @@
+# Ghostty configuration. Reload a running Ghostty with Cmd+Shift+comma.
+
+# Font and colors: IosevkaTerm Nerd Font (has the powerline and icon glyphs
+# that starship and zellij draw) with the same Gruvbox Dark palette as starship.
+font-family = IosevkaTerm Nerd Font
+font-size = 15
+theme = Gruvbox Dark
+
+# Breathing room around the terminal grid, filled with the theme background.
+window-padding-x = 10
+window-padding-y = 8
+window-padding-balance = true
+window-padding-color = extend
+
+# Send Option as Alt so zellij's Alt+h/j/k/l and Alt+arrow pane bindings work.
+macos-option-as-alt = true
