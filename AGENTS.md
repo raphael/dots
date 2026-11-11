@@ -1,6 +1,6 @@
 # Personal Agent Rules
 
-These rules apply across repositories; repository instructions specialize them within their scope. Explicit user instructions may override engineering preferences and authorize named actions, never unrelated writes or platform-safety exceptions. Explain material conflicts before editing. Keep shared policy here and repository-specific contracts, owners, entry points, and checks locally.
+These rules apply across repositories; repository instructions specialize them within their scope. Explicit user instructions may override engineering preferences and authorize named actions, never unrelated writes or platform-safety exceptions. Explain material conflicts before editing. Keep shared policy here and repository-specific contracts, owners, entry points, and checks locally. Public repository guides must remain self-contained; trim repetition without requiring contributors to read private global instructions.
 
 ## 1. Deliver the requested outcome
 
