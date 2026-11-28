@@ -37,6 +37,12 @@ for destination in \
     .gemini/GEMINI.md \
     .gemini/config/skills/author-pull-request/SKILL.md \
     .codex/skills/author-pull-request/SKILL.md \
+    .agents/skills/rethink-ux/SKILL.md \
+    .claude/skills/rethink-ux/SKILL.md \
+    .codex/skills/rethink-ux/SKILL.md \
+    .cursor/skills/rethink-ux/SKILL.md \
+    .gemini/config/skills/rethink-ux/SKILL.md \
+    .gemini/skills/rethink-ux/SKILL.md \
     .tmux.conf \
     .config/starship.toml \
     .config/zellij/config.kdl \
@@ -48,6 +54,12 @@ cmp "$repo_dir/AGENTS.md" "$test_home/.codex/AGENTS.md"
 cmp "$repo_dir/config/GEMINI.md" "$test_home/.gemini/GEMINI.md"
 cmp "$repo_dir/config/skills/author-pull-request/SKILL.md" "$test_home/.gemini/config/skills/author-pull-request/SKILL.md"
 cmp "$repo_dir/config/skills/author-pull-request/SKILL.md" "$test_home/.codex/skills/author-pull-request/SKILL.md"
+cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.agents/skills/rethink-ux/SKILL.md"
+cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.claude/skills/rethink-ux/SKILL.md"
+cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.codex/skills/rethink-ux/SKILL.md"
+cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.cursor/skills/rethink-ux/SKILL.md"
+cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.gemini/config/skills/rethink-ux/SKILL.md"
+cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.gemini/skills/rethink-ux/SKILL.md"
 cmp "$repo_dir/config/tmux.conf" "$test_home/.tmux.conf"
 cmp "$repo_dir/config/starship.toml" "$test_home/.config/starship.toml"
 cmp "$repo_dir/config/zellij.kdl" "$test_home/.config/zellij/config.kdl"
@@ -85,6 +97,12 @@ fi
 [ -L "$test_dir/default/.gemini/GEMINI.md" ]
 [ -L "$test_dir/default/.gemini/config/skills/author-pull-request/SKILL.md" ]
 [ -L "$test_dir/default/.codex/skills/author-pull-request/SKILL.md" ]
+[ -L "$test_dir/default/.agents/skills/rethink-ux/SKILL.md" ]
+[ -L "$test_dir/default/.claude/skills/rethink-ux/SKILL.md" ]
+[ -L "$test_dir/default/.codex/skills/rethink-ux/SKILL.md" ]
+[ -L "$test_dir/default/.cursor/skills/rethink-ux/SKILL.md" ]
+[ -L "$test_dir/default/.gemini/config/skills/rethink-ux/SKILL.md" ]
+[ -L "$test_dir/default/.gemini/skills/rethink-ux/SKILL.md" ]
 [ ! -e "$test_dir/default/.tmux.conf" ]
 [ ! -e "$test_dir/default/.config" ]
 [ ! -e "$test_dir/default/Library" ]

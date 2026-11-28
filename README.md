@@ -8,7 +8,7 @@ There are no submodules, plugin downloads, or system-level setup scripts.
 
 | Component | Files installed | Purpose |
 | --- | --- | --- |
-| `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.gemini/config/skills/author-pull-request/SKILL.md`, `~/.codex/skills/author-pull-request/SKILL.md` | Shared personal instructions and PR authoring skill across Codex and Antigravity |
+| `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `author-pull-request` (`~/.gemini/config/skills`, `~/.codex/skills`), `rethink-ux` (`~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.gemini/config/skills`, `~/.gemini/skills`) | Shared personal instructions, PR authoring skill, and first-principles UX rethink skill across installed coding agents |
 | `tmux` | `~/.tmux.conf` | Current Mac configuration: Ctrl-a prefix, vi navigation, clipboard copying, minimal status bar |
 | `starship` | `~/.config/starship.toml` | Current Gruvbox directory and Git prompt |
 | `zellij` | `~/.config/zellij/config.kdl` | Terminal workspace: custom keybindings, Gruvbox Dark theme matching the prompt, rounded pane frames |

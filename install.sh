@@ -51,6 +51,12 @@ for component in "${components[@]}"; do
                 "config/GEMINI.md"
                 "config/skills/author-pull-request/SKILL.md"
                 "config/skills/author-pull-request/SKILL.md"
+                "config/skills/rethink-ux/SKILL.md"
+                "config/skills/rethink-ux/SKILL.md"
+                "config/skills/rethink-ux/SKILL.md"
+                "config/skills/rethink-ux/SKILL.md"
+                "config/skills/rethink-ux/SKILL.md"
+                "config/skills/rethink-ux/SKILL.md"
             )
             destinations+=(
                 "AGENTS.md"
@@ -58,6 +64,12 @@ for component in "${components[@]}"; do
                 ".gemini/GEMINI.md"
                 ".gemini/config/skills/author-pull-request/SKILL.md"
                 ".codex/skills/author-pull-request/SKILL.md"
+                ".agents/skills/rethink-ux/SKILL.md"
+                ".claude/skills/rethink-ux/SKILL.md"
+                ".codex/skills/rethink-ux/SKILL.md"
+                ".cursor/skills/rethink-ux/SKILL.md"
+                ".gemini/config/skills/rethink-ux/SKILL.md"
+                ".gemini/skills/rethink-ux/SKILL.md"
             )
             ;;
         tmux)
