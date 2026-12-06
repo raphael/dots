@@ -26,6 +26,7 @@ Before proposing screens or editing code:
 ### Maximize signal-to-noise ratio (every visual costs cognitive load)
 - Every badge, button, sub-header, metadata row, border, and disclosure competes for the user's attention. Ask of each element: *"Who cares about this right now, and what breaks for the user if we delete it?"*
 - Delete meta-navigation and diagnostic clutter that exists only to explain a confusing screen below: cryptic `Inspect` menus, `Current view details` strips, redundant `Status / Next` translation bars that contradict adjacent banners, `Diagnostics` buttons in primary chrome, disabled `(After Step X)` parentheticals, and buttons to view empty lists.
+- **An absence is silent at rest:** Never spend cognitive load reporting that a background check or optional category found nothing (`"No issues in independent review"`, `"0 assumptions"`, `"Owned state: none"`) when the resting state or primary action already implies it. Say nothing was found only when the user opened that record directly or was earlier told to expect a follow-up result.
 - **5-second first-viewport rule:** At `1280×820`, a user landing on any screen must grasp *where they are, what is happening, and their single primary next action* within 5 seconds—with the summary and first unresolved decision visible above the fold without scrolling past echoed prompts or giant expanded sub-forms.
 - **One primary action:** At most one control per viewport carries primary visual emphasis, positioned directly beside the context that justifies it.
 
