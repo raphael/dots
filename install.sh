@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Link selected configuration files into a home directory. Preserve conflicting
-# files in a private backup directory, and leave existing correct links alone.
+# Link selected configuration files and skill folders into a home directory.
+# Keep replaced entries in a private backup, and leave correct links alone.
 set -euo pipefail
 
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
@@ -11,6 +11,18 @@ components=()
 usage() {
     printf 'Usage: %s [--dry-run] [--target /absolute/home] [agents|tmux|starship|zellij|ghostty ...]\n' "$0"
 }
+
+# Only a real folder holding exactly our former file link is safe to replace.
+# Count hidden entries too, since some clients keep skill settings in the folder.
+legacy_skill_folder() (
+    local destination=$1 source=$2
+    [ ! -L "$destination" ] && [ -L "$destination/SKILL.md" ] || return 1
+    [ "$(readlink "$destination/SKILL.md")" = "$source/SKILL.md" ] || return 1
+
+    shopt -s dotglob nullglob
+    local entries=("$destination"/*)
+    [ "${#entries[@]}" -eq 1 ]
+)
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -67,11 +79,11 @@ for component in "${components[@]}"; do
         agents)
             sources+=("AGENTS.md" "AGENTS.md" "config/GEMINI.md")
             destinations+=("AGENTS.md" ".codex/AGENTS.md" ".gemini/GEMINI.md")
-            # AGENTS.md names these skills, so every client gets every one.
+            # Codex discovers skills through folder links with real SKILL.md files.
             for skill in "${agent_skills[@]}"; do
                 for skills_dir in "${agent_skill_dirs[@]}"; do
-                    sources+=("config/skills/$skill/SKILL.md")
-                    destinations+=("$skills_dir/$skill/SKILL.md")
+                    sources+=("config/skills/$skill")
+                    destinations+=("$skills_dir/$skill")
                 done
             done
             ;;
@@ -96,19 +108,32 @@ for component in "${components[@]}"; do
     esac
 done
 
-# Check every selected file before changing any of them. A real directory at a
-# file destination needs a deliberate move; a symlink can be backed up normally.
+# Check every selected source and destination before changing anything.
 for i in "${!sources[@]}"; do
-    source_file="$repo_dir/${sources[$i]}"
+    source="$repo_dir/${sources[$i]}"
     destination="$target_home/${destinations[$i]}"
-    if [ ! -f "$source_file" ]; then
-        printf 'Missing source file: %s\n' "$source_file" >&2
-        exit 1
-    fi
-    if [ -d "$destination" ] && [ ! -L "$destination" ]; then
-        printf 'Refusing to replace a directory: %s\n' "$destination" >&2
-        exit 1
-    fi
+    case "${sources[$i]}" in
+        config/skills/*)
+            if [ ! -f "$source/SKILL.md" ]; then
+                printf 'Missing source file: %s\n' "$source/SKILL.md" >&2
+                exit 1
+            fi
+            if { [ -e "$destination" ] || [ -L "$destination" ]; } && [ ! -d "$destination" ]; then
+                printf 'Refusing to replace a file with a skill folder: %s\n' "$destination" >&2
+                exit 1
+            fi
+            ;;
+        *)
+            if [ ! -f "$source" ]; then
+                printf 'Missing source file: %s\n' "$source" >&2
+                exit 1
+            fi
+            if [ -d "$destination" ] && [ ! -L "$destination" ]; then
+                printf 'Refusing to replace a directory: %s\n' "$destination" >&2
+                exit 1
+            fi
+            ;;
+    esac
     # A file where a parent directory must go would stop the installation
     # halfway, after earlier files were already replaced.
     parent=$(dirname -- "$destination")
@@ -123,18 +148,22 @@ done
 
 backup_dir=
 for i in "${!sources[@]}"; do
-    source_file="$repo_dir/${sources[$i]}"
+    source="$repo_dir/${sources[$i]}"
     relative_path=${destinations[$i]}
     destination="$target_home/$relative_path"
-    if [ -L "$destination" ] && [ "$destination" -ef "$source_file" ]; then
+    if [ -L "$destination" ] && [ "$destination" -ef "$source" ]; then
         printf 'Already linked: %s\n' "$destination"
+        continue
+    fi
+    if [ -d "$source" ] && [ -d "$destination" ] && ! legacy_skill_folder "$destination" "$source"; then
+        printf 'Keeping existing skill folder: %s\n' "$destination"
         continue
     fi
     if "$dry_run"; then
         if [ -e "$destination" ] || [ -L "$destination" ]; then
             printf 'Would back up: %s\n' "$destination"
         fi
-        printf 'Would link: %s -> %s\n' "$destination" "$source_file"
+        printf 'Would link: %s -> %s\n' "$destination" "$source"
         continue
     fi
     mkdir -p -- "$(dirname -- "$destination")"
@@ -146,6 +175,6 @@ for i in "${!sources[@]}"; do
         mkdir -p -- "$(dirname -- "$backup_dir/$relative_path")"
         mv -- "$destination" "$backup_dir/$relative_path"
     fi
-    ln -s -- "$source_file" "$destination"
-    printf 'Linked: %s -> %s\n' "$destination" "$source_file"
+    ln -s -- "$source" "$destination"
+    printf 'Linked: %s -> %s\n' "$destination" "$source"
 done
