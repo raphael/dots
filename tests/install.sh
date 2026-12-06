@@ -100,11 +100,15 @@ backups=("$test_home"/.dots-backup.*)
 # Upgrade the old install shape only when it contains the exact link from this checkout.
 legacy_home="$test_dir/legacy home"
 legacy_skill="$legacy_home/.codex/skills/design-services"
+empty_skill="$legacy_home/.codex/skills/review-to-falsify"
+finder_skill="$legacy_home/.codex/skills/write-docs"
 custom_skill="$legacy_home/.cursor/skills/author-pull-request"
 alias_skill="$legacy_home/.agents/skills/author-pull-request"
 other_skill="$legacy_home/.claude/skills/design-services"
-mkdir -p "$legacy_skill" "$custom_skill" "$(dirname -- "$alias_skill")" "$other_skill"
+mkdir -p "$legacy_skill" "$empty_skill" "$finder_skill" "$custom_skill" "$(dirname -- "$alias_skill")" "$other_skill"
 ln -s "$repo_dir/config/skills/design-services/SKILL.md" "$legacy_skill/SKILL.md"
+ln -s "$repo_dir/config/skills/write-docs/SKILL.md" "$finder_skill/SKILL.md"
+printf 'Finder metadata\n' > "$finder_skill/.DS_Store"
 ln -s "$repo_dir/config/skills/author-pull-request/SKILL.md" "$custom_skill/SKILL.md"
 printf 'custom examples\n' > "$custom_skill/.examples.md"
 ln -s "$custom_skill" "$alias_skill"
@@ -116,12 +120,25 @@ ln -s "$test_dir/other-skill.md" "$other_skill/SKILL.md"
 [ -L "$legacy_skill/SKILL.md" ]
 [ ! -e "$legacy_home/AGENTS.md" ]
 
-"$repo_dir/install.sh" --target "$legacy_home" agents
+upgrade_output=$("$repo_dir/install.sh" --target "$legacy_home" agents)
 assert_skill_directory "$legacy_home" .codex/skills design-services
+# Check both upgrade cases before failing, so regressions identify each missed folder.
+missing_upgrade=false
+for destination in "$empty_skill" "$finder_skill"; do
+    if [ ! -L "$destination" ]; then
+        printf 'Skill folder was not upgraded: %s\n' "$destination" >&2
+        missing_upgrade=true
+    fi
+done
+if "$missing_upgrade"; then
+    exit 1
+fi
 backups=("$legacy_home"/.dots-backup.*)
 [ "${#backups[@]}" -eq 1 ]
 backup_dir=${backups[0]}
 [ "$(readlink "$backup_dir/.codex/skills/design-services/SKILL.md")" = "$repo_dir/config/skills/design-services/SKILL.md" ]
+[ -d "$backup_dir/.codex/skills/review-to-falsify" ]
+[ "$(cat "$backup_dir/.codex/skills/write-docs/.DS_Store")" = 'Finder metadata' ]
 [ ! -L "$custom_skill" ]
 [ "$(readlink "$custom_skill/SKILL.md")" = "$repo_dir/config/skills/author-pull-request/SKILL.md" ]
 [ "$(cat "$custom_skill/.examples.md")" = 'custom examples' ]
@@ -131,6 +148,7 @@ backup_dir=${backups[0]}
 [ ! -e "$backup_dir/.cursor" ]
 [ ! -e "$backup_dir/.agents" ]
 [ ! -e "$backup_dir/.claude" ]
+printf '%s\n' "$upgrade_output" | grep -Fx "Skipped skill install at $custom_skill (kept existing folder)."
 
 "$repo_dir/install.sh" --target "$legacy_home" agents
 backups=("$legacy_home"/.dots-backup.*)

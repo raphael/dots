@@ -12,16 +12,25 @@ usage() {
     printf 'Usage: %s [--dry-run] [--target /absolute/home] [agents|tmux|starship|zellij|ghostty ...]\n' "$0"
 }
 
-# Only a real folder holding exactly our former file link is safe to replace.
-# Count hidden entries too, since some clients keep skill settings in the folder.
-legacy_skill_folder() (
+# A real folder can be backed up and linked when it holds only our prior link
+# or Finder metadata. Any other entry, including a hidden one, preserves it.
+replaceable_skill_folder() (
     local destination=$1 source=$2
-    [ ! -L "$destination" ] && [ -L "$destination/SKILL.md" ] || return 1
-    [ "$(readlink "$destination/SKILL.md")" = "$source/SKILL.md" ] || return 1
+    [ ! -L "$destination" ] || return 1
 
     shopt -s dotglob nullglob
-    local entries=("$destination"/*)
-    [ "${#entries[@]}" -eq 1 ]
+    local entry
+    for entry in "$destination"/*; do
+        case "${entry##*/}" in
+            SKILL.md)
+                [ -L "$entry" ] && [ "$(readlink "$entry")" = "$source/SKILL.md" ] || return 1
+                ;;
+            .DS_Store)
+                [ -f "$entry" ] && [ ! -L "$entry" ] || return 1
+                ;;
+            *) return 1 ;;
+        esac
+    done
 )
 
 while [ "$#" -gt 0 ]; do
@@ -155,8 +164,8 @@ for i in "${!sources[@]}"; do
         printf 'Already linked: %s\n' "$destination"
         continue
     fi
-    if [ -d "$source" ] && [ -d "$destination" ] && ! legacy_skill_folder "$destination" "$source"; then
-        printf 'Keeping existing skill folder: %s\n' "$destination"
+    if [ -d "$source" ] && [ -d "$destination" ] && ! replaceable_skill_folder "$destination" "$source"; then
+        printf 'Skipped skill install at %s (kept existing folder).\n' "$destination"
         continue
     fi
     if "$dry_run"; then

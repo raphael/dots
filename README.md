@@ -49,10 +49,10 @@ home directory and is also used by the tests.
 
 Rerun `./install.sh agents` to update the skill links for Codex.
 Each link points to the whole skill folder, whose `SKILL.md` is a regular file.
-If the folder contains only the installer’s previous `SKILL.md` symlink from
-this checkout, the installer backs up that folder and links the new one.
-It reports and leaves other existing skill folders in place, including folders
-with custom files and symlinks to another skill folder.
+The installer backs up empty skill folders and folders whose only entries are
+its previous `SKILL.md` symlink from this checkout or Finder’s `.DS_Store` file.
+It skips other existing skill folders and reports where it kept them,
+including folders with custom files and symlinks to another skill folder.
 
 These are the standard home-relative paths. If you use a custom `CODEX_HOME` or
 `XDG_CONFIG_HOME`, link the appropriate file into that location explicitly.
