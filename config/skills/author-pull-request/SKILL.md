@@ -2,14 +2,14 @@
 name: author-pull-request
 description: >-
   Write or update a pull request title and description or release notes following
-  the user's personal published-change rules in ~/AGENTS.md. MANDATORY whenever
-  creating or editing a pull request (e.g., gh pr create, gh pr edit) or drafting
-  release notes.
+  the user's personal published-change rules. MANDATORY whenever creating or
+  editing a pull request (e.g., gh pr create, gh pr edit) or drafting release
+  notes.
 ---
 
 # Author Pull Request & Release Notes
 
-Always follow these rules from [`~/AGENTS.md`](/Users/raphael/src/dots/AGENTS.md) when creating or updating a pull request or drafting release notes.
+Always follow these rules when creating or updating a pull request or drafting release notes. They are the owner's rules for published changes; `~/AGENTS.md` points here and does not repeat them.
 
 ## Published Changes
 

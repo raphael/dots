@@ -40,37 +40,40 @@ if [ "${#components[@]}" -eq 0 ]; then
     components=(agents)
 fi
 
+# The skills that AGENTS.md tells agents to load, and the folder in which each
+# client looks for skills.
+agent_skills=(
+    author-prompts-and-tools
+    author-pull-request
+    design-services
+    rethink-ux
+    review-to-falsify
+    write-code-and-tests
+    write-docs
+)
+agent_skill_dirs=(
+    .agents/skills
+    .claude/skills
+    .codex/skills
+    .cursor/skills
+    .gemini/config/skills
+    .gemini/skills
+)
+
 sources=()
 destinations=()
 for component in "${components[@]}"; do
     case "$component" in
         agents)
-            sources+=(
-                "AGENTS.md"
-                "AGENTS.md"
-                "config/GEMINI.md"
-                "config/skills/author-pull-request/SKILL.md"
-                "config/skills/author-pull-request/SKILL.md"
-                "config/skills/rethink-ux/SKILL.md"
-                "config/skills/rethink-ux/SKILL.md"
-                "config/skills/rethink-ux/SKILL.md"
-                "config/skills/rethink-ux/SKILL.md"
-                "config/skills/rethink-ux/SKILL.md"
-                "config/skills/rethink-ux/SKILL.md"
-            )
-            destinations+=(
-                "AGENTS.md"
-                ".codex/AGENTS.md"
-                ".gemini/GEMINI.md"
-                ".gemini/config/skills/author-pull-request/SKILL.md"
-                ".codex/skills/author-pull-request/SKILL.md"
-                ".agents/skills/rethink-ux/SKILL.md"
-                ".claude/skills/rethink-ux/SKILL.md"
-                ".codex/skills/rethink-ux/SKILL.md"
-                ".cursor/skills/rethink-ux/SKILL.md"
-                ".gemini/config/skills/rethink-ux/SKILL.md"
-                ".gemini/skills/rethink-ux/SKILL.md"
-            )
+            sources+=("AGENTS.md" "AGENTS.md" "config/GEMINI.md")
+            destinations+=("AGENTS.md" ".codex/AGENTS.md" ".gemini/GEMINI.md")
+            # AGENTS.md names these skills, so every client gets every one.
+            for skill in "${agent_skills[@]}"; do
+                for skills_dir in "${agent_skill_dirs[@]}"; do
+                    sources+=("config/skills/$skill/SKILL.md")
+                    destinations+=("$skills_dir/$skill/SKILL.md")
+                done
+            done
             ;;
         tmux)
             sources+=("config/tmux.conf")
@@ -106,6 +109,16 @@ for i in "${!sources[@]}"; do
         printf 'Refusing to replace a directory: %s\n' "$destination" >&2
         exit 1
     fi
+    # A file where a parent directory must go would stop the installation
+    # halfway, after earlier files were already replaced.
+    parent=$(dirname -- "$destination")
+    while [ "$parent" != "$target_home" ] && [ "$parent" != "/" ]; do
+        if { [ -e "$parent" ] || [ -L "$parent" ]; } && [ ! -d "$parent" ]; then
+            printf 'Refusing to install under a file: %s\n' "$parent" >&2
+            exit 1
+        fi
+        parent=$(dirname -- "$parent")
+    done
 done
 
 backup_dir=

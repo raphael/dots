@@ -8,6 +8,26 @@ test_dir=$(mktemp -d "${TMPDIR:-/tmp}/dots-test.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 test_home="$test_dir/home with spaces"
 
+# The expected skills and client folders are listed here, apart from the
+# installer's own list, so that an omission there fails this test.
+skills=(
+    author-prompts-and-tools
+    author-pull-request
+    design-services
+    rethink-ux
+    review-to-falsify
+    write-code-and-tests
+    write-docs
+)
+skill_dirs=(
+    .agents/skills
+    .claude/skills
+    .codex/skills
+    .cursor/skills
+    .gemini/config/skills
+    .gemini/skills
+)
+
 "$repo_dir/install.sh" --target "$test_home" --dry-run agents tmux starship zellij ghostty
 [ ! -e "$test_home" ]
 
@@ -35,14 +55,6 @@ for destination in \
     AGENTS.md \
     .codex/AGENTS.md \
     .gemini/GEMINI.md \
-    .gemini/config/skills/author-pull-request/SKILL.md \
-    .codex/skills/author-pull-request/SKILL.md \
-    .agents/skills/rethink-ux/SKILL.md \
-    .claude/skills/rethink-ux/SKILL.md \
-    .codex/skills/rethink-ux/SKILL.md \
-    .cursor/skills/rethink-ux/SKILL.md \
-    .gemini/config/skills/rethink-ux/SKILL.md \
-    .gemini/skills/rethink-ux/SKILL.md \
     .tmux.conf \
     .config/starship.toml \
     .config/zellij/config.kdl \
@@ -52,14 +64,12 @@ done
 cmp "$repo_dir/AGENTS.md" "$test_home/AGENTS.md"
 cmp "$repo_dir/AGENTS.md" "$test_home/.codex/AGENTS.md"
 cmp "$repo_dir/config/GEMINI.md" "$test_home/.gemini/GEMINI.md"
-cmp "$repo_dir/config/skills/author-pull-request/SKILL.md" "$test_home/.gemini/config/skills/author-pull-request/SKILL.md"
-cmp "$repo_dir/config/skills/author-pull-request/SKILL.md" "$test_home/.codex/skills/author-pull-request/SKILL.md"
-cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.agents/skills/rethink-ux/SKILL.md"
-cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.claude/skills/rethink-ux/SKILL.md"
-cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.codex/skills/rethink-ux/SKILL.md"
-cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.cursor/skills/rethink-ux/SKILL.md"
-cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.gemini/config/skills/rethink-ux/SKILL.md"
-cmp "$repo_dir/config/skills/rethink-ux/SKILL.md" "$test_home/.gemini/skills/rethink-ux/SKILL.md"
+for skill in "${skills[@]}"; do
+    for skill_dir in "${skill_dirs[@]}"; do
+        [ -L "$test_home/$skill_dir/$skill/SKILL.md" ]
+        cmp "$repo_dir/config/skills/$skill/SKILL.md" "$test_home/$skill_dir/$skill/SKILL.md"
+    done
+done
 cmp "$repo_dir/config/tmux.conf" "$test_home/.tmux.conf"
 cmp "$repo_dir/config/starship.toml" "$test_home/.config/starship.toml"
 cmp "$repo_dir/config/zellij.kdl" "$test_home/.config/zellij/config.kdl"
@@ -91,18 +101,34 @@ fi
 [ ! -e "$blocked_home/.codex" ]
 [ -d "$blocked_home/.tmux.conf" ]
 
+# A file where a skill's folder must go must stop the installation before it
+# changes anything: the rules name skills, so rules without them are broken.
+file_home="$test_dir/file in the way"
+mkdir -p "$file_home/.claude/skills"
+printf 'original instructions\n' > "$file_home/AGENTS.md"
+printf 'not a folder\n' > "$file_home/.claude/skills/design-services"
+if "$repo_dir/install.sh" --target "$file_home" agents; then
+    printf 'A file in place of a skill folder unexpectedly succeeded.\n' >&2
+    exit 1
+fi
+[ ! -L "$file_home/AGENTS.md" ]
+[ "$(cat "$file_home/AGENTS.md")" = 'original instructions' ]
+[ "$(cat "$file_home/.claude/skills/design-services")" = 'not a folder' ]
+[ ! -e "$file_home/.codex" ]
+[ ! -e "$file_home/.gemini" ]
+[ ! -e "$file_home/.agents" ]
+backups=("$file_home"/.dots-backup.*)
+[ ! -e "${backups[0]}" ]
+
 "$repo_dir/install.sh" --target "$test_dir/default"
 [ -L "$test_dir/default/AGENTS.md" ]
 [ -L "$test_dir/default/.codex/AGENTS.md" ]
 [ -L "$test_dir/default/.gemini/GEMINI.md" ]
-[ -L "$test_dir/default/.gemini/config/skills/author-pull-request/SKILL.md" ]
-[ -L "$test_dir/default/.codex/skills/author-pull-request/SKILL.md" ]
-[ -L "$test_dir/default/.agents/skills/rethink-ux/SKILL.md" ]
-[ -L "$test_dir/default/.claude/skills/rethink-ux/SKILL.md" ]
-[ -L "$test_dir/default/.codex/skills/rethink-ux/SKILL.md" ]
-[ -L "$test_dir/default/.cursor/skills/rethink-ux/SKILL.md" ]
-[ -L "$test_dir/default/.gemini/config/skills/rethink-ux/SKILL.md" ]
-[ -L "$test_dir/default/.gemini/skills/rethink-ux/SKILL.md" ]
+for skill in "${skills[@]}"; do
+    for skill_dir in "${skill_dirs[@]}"; do
+        [ -L "$test_dir/default/$skill_dir/$skill/SKILL.md" ]
+    done
+done
 [ ! -e "$test_dir/default/.tmux.conf" ]
 [ ! -e "$test_dir/default/.config" ]
 [ ! -e "$test_dir/default/Library" ]
