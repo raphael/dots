@@ -13,7 +13,6 @@ Approve only after trying and failing to break the change. That the change match
 - Approval does not carry over to changed code. Never ask for a second approval of an unchanged head.
 - A design-touching change starts with a fresh read-only reviewer who is given the original outcome, the owning contracts and callers, and the design or diff, without the author's defense.
 - The same reviewer may inspect corrections and approve the resulting head. Use a fresh reviewer after a fundamental redesign, or when the first reviewer is unavailable.
-- When you are asked to approve a peer's change, obtain and relay an independent read-only review.
 
 ## How to review
 
