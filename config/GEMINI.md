@@ -1,6 +1,6 @@
 # Global Antigravity Instructions
 
-`/Users/raphael/AGENTS.md` (`/Users/raphael/src/dots/AGENTS.md`) is the single source of truth for all personal agent rules. Because Antigravity's inline rule loader truncates rule files at 24,000 bytes after expanding `@[label](path)` includes, read `/Users/raphael/AGENTS.md` in full with `read_file` (especially any sections truncated past the 24 KB boundary) and follow every instruction in it without exception.
+`/Users/raphael/AGENTS.md` (`/Users/raphael/src/dots/AGENTS.md`) is the single source of truth for all personal agent rules; it is included below, and you follow every instruction in it. Antigravity cuts this file, with the include expanded, at 24,000 bytes; the rules say what to do if they arrive cut.
 
 ## Antigravity Tooling Overrides
 

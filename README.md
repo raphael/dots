@@ -8,7 +8,7 @@ There are no submodules, plugin downloads, or system-level setup scripts.
 
 | Component | Files installed | Purpose |
 | --- | --- | --- |
-| `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `author-pull-request` (`~/.gemini/config/skills`, `~/.codex/skills`), `rethink-ux` (`~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.gemini/config/skills`, `~/.gemini/skills`) | Shared personal instructions, PR authoring skill, and first-principles UX rethink skill across installed coding agents |
+| `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and seven skills (`author-prompts-and-tools`, `author-pull-request`, `design-services`, `rethink-ux`, `review-to-falsify`, `write-code-and-tests`, `write-docs`), each in `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.gemini/config/skills`, and `~/.gemini/skills` | Shared personal instructions for every coding agent, and the skills those instructions tell an agent to load for one kind of work |
 | `tmux` | `~/.tmux.conf` | Current Mac configuration: Ctrl-a prefix, vi navigation, clipboard copying, minimal status bar |
 | `starship` | `~/.config/starship.toml` | Current Gruvbox directory and Git prompt |
 | `zellij` | `~/.config/zellij/config.kdl` | Terminal workspace: custom keybindings, Gruvbox Dark theme matching the prompt, rounded pane frames |
@@ -42,7 +42,8 @@ Other components are explicit choices:
 The installer reports each link. Existing files and symlinks are moved into a
 private `~/.dots-backup.XXXXXX/` directory, preserving their relative paths.
 Correct links are left alone, so rerunning creates no extra backups. A directory
-at a file destination is an error; move it yourself before installing.
+at a file destination, or a file where a folder must go, is an error reported
+before anything changes; move it yourself before installing.
 `--dry-run` changes nothing. `--target /absolute/directory` installs into another
 home directory and is also used by the tests.
 
@@ -92,12 +93,18 @@ from the backup directory back to its original path. For example, replacing
 `~/.tmux.conf` uses the backup's `.tmux.conf`. Without a previous file, removing
 the symlink is sufficient.
 
-Run the installer checks without touching your home configuration:
+Run the checks without touching your home configuration:
 
 ```sh
-bash -n install.sh tests/install.sh
+for script in install.sh tests/install.sh tests/rules.sh; do bash -n "$script"; done
 ./tests/install.sh
+./tests/rules.sh
 ```
+
+`tests/rules.sh` keeps `AGENTS.md` small enough for every client to load whole:
+one client silently drops everything past 24,000 bytes. It also checks that
+every skill the rules name exists and is installed. When the size check fails,
+move rules for one stack or task into a skill; do not raise the limit.
 
 ## Previous setup
 
