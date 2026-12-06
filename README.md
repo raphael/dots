@@ -1,7 +1,7 @@
 # dots
 
 Personal configuration for my current macOS development setup. Keep this as a
-normal Git checkout at `~/src/dots`; install selected files as symlinks.
+normal Git checkout at `~/src/dots`; install selected files and skill folders as symlinks.
 There are no submodules, plugin downloads, or system-level setup scripts.
 
 ## What's here
@@ -47,6 +47,13 @@ before anything changes; move it yourself before installing.
 `--dry-run` changes nothing. `--target /absolute/directory` installs into another
 home directory and is also used by the tests.
 
+Rerun `./install.sh agents` to update the skill links for Codex.
+Each link points to the whole skill folder, whose `SKILL.md` is a regular file.
+If the folder contains only the installer’s previous `SKILL.md` symlink from
+this checkout, the installer backs up that folder and links the new one.
+It reports and leaves other existing skill folders in place, including folders
+with custom files and symlinks to another skill folder.
+
 These are the standard home-relative paths. If you use a custom `CODEX_HOME` or
 `XDG_CONFIG_HOME`, link the appropriate file into that location explicitly.
 Keep the checkout in place: installed links depend on it.
@@ -88,9 +95,9 @@ Pulling changes updates linked files immediately; reload the relevant applicatio
 when ready. Keep credentials, private keys, downloaded plugins, caches, and
 application-generated state outside the repository.
 
-To undo an installation, remove that symlink and move the corresponding file
+To undo an installation, remove that symlink and move the corresponding entry
 from the backup directory back to its original path. For example, replacing
-`~/.tmux.conf` uses the backup's `.tmux.conf`. Without a previous file, removing
+`~/.tmux.conf` uses the backup's `.tmux.conf`. Without a previous entry, removing
 the symlink is sufficient.
 
 Run the checks without touching your home configuration:

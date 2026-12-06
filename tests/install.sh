@@ -28,6 +28,15 @@ skill_dirs=(
     .gemini/skills
 )
 
+# A coding client can discover the linked skill directory and its real entry file.
+assert_skill_directory() {
+    local home=$1 directory=$2 skill=$3
+    local destination="$home/$directory/$skill"
+    [ -L "$destination" ]
+    [ ! -L "$destination/SKILL.md" ]
+    cmp "$repo_dir/config/skills/$skill/SKILL.md" "$destination/SKILL.md"
+}
+
 "$repo_dir/install.sh" --target "$test_home" --dry-run agents tmux starship zellij ghostty
 [ ! -e "$test_home" ]
 
@@ -66,8 +75,7 @@ cmp "$repo_dir/AGENTS.md" "$test_home/.codex/AGENTS.md"
 cmp "$repo_dir/config/GEMINI.md" "$test_home/.gemini/GEMINI.md"
 for skill in "${skills[@]}"; do
     for skill_dir in "${skill_dirs[@]}"; do
-        [ -L "$test_home/$skill_dir/$skill/SKILL.md" ]
-        cmp "$repo_dir/config/skills/$skill/SKILL.md" "$test_home/$skill_dir/$skill/SKILL.md"
+        assert_skill_directory "$test_home" "$skill_dir" "$skill"
     done
 done
 cmp "$repo_dir/config/tmux.conf" "$test_home/.tmux.conf"
@@ -87,6 +95,45 @@ backup_dir=${backups[0]}
 
 "$repo_dir/install.sh" --target "$test_home" agents tmux starship zellij ghostty
 backups=("$test_home"/.dots-backup.*)
+[ "${#backups[@]}" -eq 1 ]
+
+# Upgrade the old install shape only when it contains the exact link from this checkout.
+legacy_home="$test_dir/legacy home"
+legacy_skill="$legacy_home/.codex/skills/design-services"
+custom_skill="$legacy_home/.cursor/skills/author-pull-request"
+alias_skill="$legacy_home/.agents/skills/author-pull-request"
+other_skill="$legacy_home/.claude/skills/design-services"
+mkdir -p "$legacy_skill" "$custom_skill" "$(dirname -- "$alias_skill")" "$other_skill"
+ln -s "$repo_dir/config/skills/design-services/SKILL.md" "$legacy_skill/SKILL.md"
+ln -s "$repo_dir/config/skills/author-pull-request/SKILL.md" "$custom_skill/SKILL.md"
+printf 'custom examples\n' > "$custom_skill/.examples.md"
+ln -s "$custom_skill" "$alias_skill"
+printf 'different checkout\n' > "$test_dir/other-skill.md"
+ln -s "$test_dir/other-skill.md" "$other_skill/SKILL.md"
+
+"$repo_dir/install.sh" --target "$legacy_home" --dry-run agents
+[ ! -L "$legacy_skill" ]
+[ -L "$legacy_skill/SKILL.md" ]
+[ ! -e "$legacy_home/AGENTS.md" ]
+
+"$repo_dir/install.sh" --target "$legacy_home" agents
+assert_skill_directory "$legacy_home" .codex/skills design-services
+backups=("$legacy_home"/.dots-backup.*)
+[ "${#backups[@]}" -eq 1 ]
+backup_dir=${backups[0]}
+[ "$(readlink "$backup_dir/.codex/skills/design-services/SKILL.md")" = "$repo_dir/config/skills/design-services/SKILL.md" ]
+[ ! -L "$custom_skill" ]
+[ "$(readlink "$custom_skill/SKILL.md")" = "$repo_dir/config/skills/author-pull-request/SKILL.md" ]
+[ "$(cat "$custom_skill/.examples.md")" = 'custom examples' ]
+[ "$(readlink "$alias_skill")" = "$custom_skill" ]
+[ ! -L "$other_skill" ]
+[ "$(readlink "$other_skill/SKILL.md")" = "$test_dir/other-skill.md" ]
+[ ! -e "$backup_dir/.cursor" ]
+[ ! -e "$backup_dir/.agents" ]
+[ ! -e "$backup_dir/.claude" ]
+
+"$repo_dir/install.sh" --target "$legacy_home" agents
+backups=("$legacy_home"/.dots-backup.*)
 [ "${#backups[@]}" -eq 1 ]
 
 # A later conflicting directory must prevent the earlier component from being
@@ -126,7 +173,7 @@ backups=("$file_home"/.dots-backup.*)
 [ -L "$test_dir/default/.gemini/GEMINI.md" ]
 for skill in "${skills[@]}"; do
     for skill_dir in "${skill_dirs[@]}"; do
-        [ -L "$test_dir/default/$skill_dir/$skill/SKILL.md" ]
+        assert_skill_directory "$test_dir/default" "$skill_dir" "$skill"
     done
 done
 [ ! -e "$test_dir/default/.tmux.conf" ]
