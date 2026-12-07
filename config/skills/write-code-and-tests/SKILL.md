@@ -9,8 +9,9 @@ Use the module's own toolchain. The first part applies in every language; the Go
 
 ## Every language
 
-### Helpers and exports
+### Types, helpers, and exports
 
+- Name a type for what a value is (`AgreementPlacement`, `DesignUpdate`, `SkepticFinding`), never for the method, field, preposition, direction, or container where it is used (`SetAsideChangeFrom`, `AddToBuildBase`, `From`, `SkepticFindingInput`, `DesignUpdateItem`). Field and parameter names state the role at one use site (`from`, `base`, `items`). Only a top-level RPC request or response envelope may carry its method's name (`ProposeChangePayload`).
 - A helper must enforce an invariant, own an external contract, remove meaningful duplication, or add domain language. A helper that only wraps a lookup, a field access, a literal, or a pass-through call does not qualify.
 - Unify duplicated preprocessing under one owner, and delete the old copies in the same change.
 - Before exporting a type, interface, callback, or wire shape, trace it from producer to consumer and compare its private, generated, and public forms. Do not export to break an import cycle or to simplify one caller.
@@ -18,6 +19,7 @@ Use the module's own toolchain. The first part applies in every language; the Go
 ### Generated code and schemas
 
 - Regenerate generated code; never hand-edit it.
+- Give every schema union (`OneOf`) an explicit domain type name so generators never emit field-named types (`From`, `Input`, `Context`, `Status`).
 - A schema's descriptions of services and methods explain the domain purpose, ownership, calling flow, and results.
 - Use generated codecs and metadata. Keep a raw schema or payload until its owner decodes it: no walking of schemas and no duplicate maps.
 - No operation mode signalled by a nil or empty value, and never weaken a required field for one caller.

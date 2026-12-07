@@ -16,6 +16,7 @@ These rules continue "Design before you change" in `~/AGENTS.md` for work on ser
 - Use generated typed gRPC and Protobuf between services. JSON belongs at external, browser, and model interfaces, in files a package owns, and in the established Temporal and session converters.
 - When you delete an external hop, delete with it the serialization, the repeated size and auth checks, and the ceremony that existed only for that hop.
 - APIs expose resources, capabilities, operations, and stable IDs. The UI owns layout.
+- Name schema and domain types for what a value is (`AgreementPlacement`, `DesignUpdate`), never for the operation, field, direction, or list that uses it (`SetAsideChangeFrom`, `AddToBuildBase`, `SkepticFindingInput`, `DesignUpdateItem`), and give every `OneOf` union an explicit domain type name so generators never emit field-named types (`From`, `Input`, `Context`).
 - Composition roots read flags and environment variables and inject instantiated clients. Runtime libraries never build a client from a deployment address or setting.
 
 ## Validation and trust
