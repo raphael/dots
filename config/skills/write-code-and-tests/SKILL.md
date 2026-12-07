@@ -14,6 +14,8 @@ Use the module's own toolchain. The first part applies in every language; the Go
 - Name a type for what a value is (`AgreementPlacement`, `DesignUpdate`, `SkepticFinding`), never for the method, field, preposition, direction, or container where it is used (`SetAsideChangeFrom`, `AddToBuildBase`, `From`, `SkepticFindingInput`, `DesignUpdateItem`). Field and parameter names state the role at one use site (`from`, `base`, `items`). Only a top-level RPC request or response envelope may carry its method's name (`ProposeChangePayload`).
 - A helper must enforce an invariant, own an external contract, remove meaningful duplication, or add domain language. A helper that only wraps a lookup, a field access, a literal, or a pass-through call does not qualify.
 - Unify duplicated preprocessing under one owner, and delete the old copies in the same change.
+- Give each domain predicate one owner across summary and detail views: list, badge, or overview endpoints and detail or mutation endpoints call the same eligibility function rather than maintaining parallel partial checks.
+- Enforce structural boundaries mechanically: lock shared control and page-frame ownership, single-stylesheet CSS class ownership, schema domain-noun naming, generated-import aliases, and file-size ceilings in fast AST or build checks so later changes cannot silently drift.
 - Before exporting a type, interface, callback, or wire shape, trace it from producer to consumer and compare its private, generated, and public forms. Do not export to break an import cycle or to simplify one caller.
 
 ### Generated code and schemas
