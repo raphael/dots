@@ -54,6 +54,7 @@ Use the module's own toolchain. The first part applies in every language; the Go
 - **Code and model judgment.** Test code invariants deterministically. Model judgment gets focused evals and counterexamples (see `author-prompts-and-tools`).
 - **Contract changes.** Update every affected caller's tests and fixtures. Never patch an assertion to match output you cannot explain, and never add a dummy value just to compile.
 - **Limits of proof.** A mocked or credential-blocked path is not end-to-end proof. That limits what you may claim; it is not a reason to move a fixture-level contract into an end-to-end test.
+- **CI claims.** Before saying CI will run a check, name the workflow job that runs it. A repository can have no test workflow at all.
 
 ### The cost of the test suite
 
