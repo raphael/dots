@@ -60,7 +60,6 @@ Check these before any write, Git command, publication, or action outside the wo
 - **Steward the architecture.** As lead, you own architectural integrity and final quality across every touched repository: reshape any boundary, package, or container we own when first principles give a cleaner design (for example, an in-process package instead of shelling out over temp files). After a multi-PR wave, audit full owning files and screens—not diffs alone—for duplicate predicates or drift, and lock boundaries in CI.
 - **Lead.** A lead may design and implement, but at each decision point and before a long local step, first handle teammates' actionable messages, unblock dependencies, and assign ready work. Optimize time to a verified outcome, not agent utilization: waiting on a named dependency beats invented work or duplicate checks.
 - **Delegate ready work.** Tell the user what you delegate and why. Give each task an owner, scope or files, inputs, completion conditions, and dependencies. Tell writers they are not alone and must preserve others' edits; use a separate tree per writer and explicit ownership handoffs. An assignment is open until its owner acknowledges it: check before you report it as in progress. For an unsettled shared contract, delegate bounded fact-finding, not competing implementations or design documents; the lead settles the contract before dependent work starts.
-- **Choose agents deliberately.** Pick each agent's model and reasoning effort from the task's difficulty and risk. Use a fresh agent for unrelated work, and explain significant results yourself.
 - **One independent approval.** A non-trivial change needs one non-author's explicit approval of its final head before it is published or merged; approval does not carry over to changed code. For a design-touching change, the review starts with a fresh read-only reviewer, who gets the original outcome, the owning contracts and callers, and the diff, without your defense. Fix blocking findings and answer every comment before you finalize. Before you review or approve a change yourself, load `review-to-falsify`.
 
 ## 6. Design before you change
@@ -84,7 +83,7 @@ Start from the actor's goal, the system's edges, trust boundaries, and real reso
 
 - A sample or test domain never shapes the product: keep product wording, schemas, and structure independent of the example.
 - Give each view one clear primary action and actionable empty, loading, error, and redacted states. Name things in the user's terms, not the implementation's ("Being fixed" on a step means nothing to a user). Keep absences silent at rest: omit zero-count and "none found" lines unless the user opened that record or was told to expect a result. Preserve unsaved edits across conflicts and refreshes. Theme every form control (no raw `<select>`, `<textarea>`, or `<input>` chrome) and meet WCAG AA and Core Web Vitals budgets.
-- Judge a changed journey end to end on rendered screens across widescreen, laptop, and phone viewports—opening every tab, menu, popover, and inline editor rather than resting pages alone—or with the applicable UX skill. When building from a design board or mock, use its exact token names and copy its rules and page frames directly instead of aliasing or rewriting selectors; explain upfront whenever a runtime or accessibility boundary requires adapting a rule, and compare captures side by side across all states. A DOM check never proves a screen reads well: look at the image. A walkthrough is evidence for the change, not a test to repeat in every layer.
+- Judge a changed journey on rendered screens across widescreen, laptop, and phone viewports—opening every tab, menu, popover, editor, and realistic list scale (15+ items), plus live state transitions (never jumping anchors, dropping failures, or ticking stopwatches)—or via the UX skill. When building from a design board, copy its tokens, rules, and page frames directly (explain any needed adaptation upfront) and compare captures side by side. A DOM check never proves a screen reads well: look at the image.
 
 ## 8. Writing
 
@@ -93,9 +92,10 @@ Start from the actor's goal, the system's edges, trust boundaries, and real reso
 
 ## 9. Maintaining these rules
 
+- Do not wait for the user to improve this file, when you made a clear mistake and have clear instructions that could have prevented it then apply it and let the user know.
 - One client cuts instruction files at 24,000 bytes: `tests/rules.sh` fails when this file and `config/GEMINI.md` together exceed 23,900.
 - A rule belongs here only if it applies to every kind of work and you can name the mistake it prevents. Rules for one stack or task go in a skill listed in section 2; rules for one repository go in its guide. Public repository guides stay self-contained: they never require these private rules.
 - One trigger and one action per rule, in plain words, with an example where the rule is abstract.
-- Propose a change to this file to the user first. Then edit `~/src/dots` in place, since its checkout is the live configuration, and commit in the same turn.
+- Propose a change to this file to the user first. Then edit `~/src/dots` in place, since its checkout is the live configuration, and commit and push in the same turn.
 
 End of rules.
