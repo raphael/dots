@@ -61,12 +61,13 @@ if [ "${#components[@]}" -eq 0 ]; then
     components=(agents)
 fi
 
-# The skills that AGENTS.md tells agents to load, and the folder in which each
+# The skills installed for every agent client, and the folder in which each
 # client looks for skills.
 agent_skills=(
     author-prompts-and-tools
     author-pull-request
     design-services
+    improve-ux
     rethink-ux
     review-to-falsify
     write-code-and-tests
