@@ -30,6 +30,7 @@ Ask what the person needed to know or do at that moment, and why the screen did 
 | Layout or input breaks on a real state | Opening an empty tab changes the panel's height |
 | One item is shown in two places at once | A question appears on the page and in the attention tray |
 | Activity has no consistent signal from start to finish | The Architect is still working but the design view looks finished |
+| A design was derived from rules alone and stopped at the compliant minimum | Agent progress shown as a plain text line, when a panel the person can expand and collapse serves them better |
 
 When a report fits no listed cause, name a new one and add it to the log.
 
@@ -42,7 +43,11 @@ When a report fits no listed cause, name a new one and add it to the log.
 ## 4. Design at the cause, with peers
 
 - Write the person's goal at that moment, then the one rule that removes the cause everywhere. For example: "every item has one home; summary surfaces list only items waiting elsewhere."
-- Hold at least two rounds with peer agents. Round 1 gathers ideas, each grounded in the code. Round 2 tries to break the merged proposal.
+- Rules constrain a design; they do not produce one. Before choosing, sketch at least three distinct concepts for the moment, and include:
+  - the pattern that widely used products apply to the same job. For example, Google Drive shows background work in a floating panel that collapses to one row and expands to the full list; Material 3 shows details read beside the work in a standard side sheet;
+  - the product's own best existing interaction. For example, in Highbay the diagram's floating card, which collapses to a one-row shelf on phones.
+- Compare the concepts by what the person can see and control: at a glance, on demand, and out of the way. Prefer a surface the person controls, such as a summary that expands into the detail and collapses out of the way, remembered across screens, over a fixed line of text. Check the chosen concept against the rules afterwards.
+- Hold at least two rounds with peer agents. In round 1, ask each peer for alternative concepts, each with a reference product or screen, as well as the facts in the code that constrain them. Round 2 tries to break the merged proposal.
 - Check the proposal against Google standards:
   - the status of the system is visible at all times, in the same place, in plain words;
   - each view has one primary action;
