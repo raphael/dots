@@ -26,7 +26,7 @@ Check these before any write, Git command, publication, or action outside the wo
 | Before you | Load and follow |
 | --- | --- |
 | change a service's contract, stored data, auth, retries, limits, telemetry, or deployment | `design-services` |
-| design or debug prompts, tools, schemas, or evals for a model | `author-prompts-and-tools` |
+| design or debug prompts, tools, tool results, schemas, evals, or an agent's workflow, or choose a fix for wrong model behavior | `author-prompts-and-tools` |
 | write, change, or review code or tests in any language | `write-code-and-tests` |
 | create or edit a pull request, or write release notes | `author-pull-request` |
 | write or change a document that others read | `write-docs` |

@@ -21,7 +21,8 @@ Approve only after trying and failing to break the change. That the change match
 3. Read the whole diff against the base, hunk by hunk. Check each helper against existing mechanisms, flag unrelated moves, and search the repository for other producers of any changed instruction or contract.
 4. For each place where the change reads something and acts on it later, ask what another actor or elapsed time changes in between.
 5. Confirm that the cited tests can fail: revert or mutate the change and watch them fail.
-6. State how deep your review went and what it did not cover, naming any file you did not read. If you cannot review fully, say so or hand off. Never approve unread code.
+6. For a change to a prompt, guidance text, a tool, or a tool result, apply `author-prompts-and-tools`. A prose instruction that protects a fact code already holds or can derive is a blocking finding. Ask for the contract: the fact in a result the model already reads, and code that detects and refuses or routes any change to it.
+7. State how deep your review went and what it did not cover, naming any file you did not read. If you cannot review fully, say so or hand off. Never approve unread code.
 
 ## Findings
 
