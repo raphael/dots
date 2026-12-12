@@ -17,6 +17,11 @@ description: Rules for everything a model reads or calls - prompts, tool definit
 - The model interprets language, relevance, priorities, and tradeoffs that code cannot derive.
 - Do not replace open intent with keywords, an exhaustive list of modes, or planner branches.
 - Do not use a prompt to make up for a missing contract, missing state, or a missing owner. Fix the contract.
+- Before you propose or approve a prompt sentence that tells a model to keep, preserve, remember, re-derive, or not delete something, name the code that holds that fact. Example: "never remove a decision an earlier change settled", when the earlier change's answers are already stored. If code holds or can derive the fact, change the contract instead:
+  - put the fact in a result the model already reads, not behind a tool it must remember to call;
+  - have code detect any output that changes the fact, and refuse it or route it to whoever owns the decision, naming the valid next actions.
+
+  A prose stopgap needs a named removal condition.
 - Keep repeated execution context, and opaque proofs, cursors, and handles, out of the model's choices when the runtime can correlate them. Keep stable IDs where the model genuinely selects one thing among several.
 - Define across tools: which tool produces each value and which consumes it, and the ordering, replay, and parallel semantics. Never pick "the latest result" by a heuristic.
 - Keep the model's original arguments separate from context that code injects.
