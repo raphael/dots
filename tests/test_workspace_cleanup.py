@@ -46,6 +46,8 @@ class WorkspaceTests(unittest.TestCase):
         self.config.chmod(0o600)
         self.policy = cleanup.load_policy(self.config, self.home)
         self.run = cleanup.Runner(time.monotonic() + 30)
+        self.run.git(self.primary, "init", "--initial-branch=main")
+        self.run.git(self.primary, "remote", "add", "origin", "https://github.com/sample/project.git")
         self.file = self.target / "nested" / "artifact.txt"
         self.file.parent.mkdir()
         self.file.write_text("test artifact\n")
@@ -56,10 +58,13 @@ class WorkspaceTests(unittest.TestCase):
         """The terminal and nightly workflows share their eligibility checks."""
         neighbor = self.scratch / "another-task"
         neighbor.mkdir()
-        with patch.object(cleanup, "process_paths", return_value=set()):
+        with (patch.object(cleanup, "process_paths", return_value=set()),
+              patch.object(cleanup, "dependency_map", wraps=cleanup.dependency_map) as scan):
             self.assertEqual(cleanup.sweep(self.policy, False, None, None), 0)
             self.assertTrue(self.file.exists())
+            self.assertEqual(scan.call_count, 1)
             self.assertEqual(cleanup.sweep(self.policy, True, None, None), 0)
+            self.assertEqual(scan.call_count, 2)
         self.assertFalse(self.target.exists())
         self.assertTrue(neighbor.is_dir())
         self.assertTrue(self.primary.is_dir())
@@ -68,24 +73,23 @@ class WorkspaceTests(unittest.TestCase):
         """A recently edited descendant protects the whole folder."""
         os.utime(self.file, None)
         with self.assertRaisesRegex(cleanup.Keep, "modified within three days"):
-            cleanup.inspect_path(self.policy, self.target, False, [], [])
+            cleanup.inspect_path(self.policy, self.target, False, [])
 
     def test_scratch_requires_approval_and_preserves_git(self):
         """Even explicitly disposable scratch must retain nested Git work."""
         other = self.scratch / "uncategorized"
         other.mkdir()
         with self.assertRaisesRegex(cleanup.Keep, "no explicit disposal approval"):
-            cleanup.inspect_path(self.policy, other, False, [], [])
+            cleanup.inspect_path(self.policy, other, False, [])
         (self.file.parent / ".git").mkdir()
         with self.assertRaisesRegex(cleanup.Keep, "nested Git repository"):
-            cleanup.inspect_path(self.policy, self.target, False, [], [])
+            cleanup.inspect_path(self.policy, self.target, False, [])
 
     def test_index_missing_or_mentions_target(self):
         """An unreadable index aborts evidence collection and a mention keeps its target."""
         self.index.write_text(f"Current work uses {self.target}\n")
         with self.assertRaisesRegex(cleanup.Keep, "active work index"):
-            cleanup.inspect_path(self.policy, self.target, False,
-                                 cleanup.index_evidence(self.policy), [])
+            cleanup.inspect_path(self.policy, self.target, False, cleanup.index_evidence(self.policy))
         self.index.unlink()
         with self.assertRaises(FileNotFoundError):
             cleanup.index_evidence(self.policy)
@@ -96,7 +100,7 @@ class WorkspaceTests(unittest.TestCase):
         link.symlink_to(self.file)
         references = cleanup.dependency_map(self.policy, self.run)
         with self.assertRaisesRegex(cleanup.Keep, "another workspace depends"):
-            cleanup.inspect_path(self.policy, self.target, False, [], references)
+            cleanup.inspect_dependencies(self.target, references)
         checkout = self.git_checkout()
         repo = self.source / "other"
         self.run.git(self.source, "clone", "--quiet", "--shared", str(checkout), str(repo))
@@ -152,23 +156,24 @@ class WorkspaceTests(unittest.TestCase):
                 return f"{head}\trefs/heads/main\n"
             return real_command(args, **kwargs)
 
+        origins = self.run.primary_origins(self.policy.primaries)
         with patch.object(self.run, "command", side_effect=git_hub):
-            self.assertEqual(cleanup.verify_checkout(self.policy, self.run, repo, None), 12)
+            self.assertEqual(cleanup.verify_checkout(origins, self.run, repo, None), 12)
             pull["state"] = "OPEN"
             with self.assertRaisesRegex(cleanup.Keep, "open pull request"):
-                cleanup.verify_checkout(self.policy, self.run, repo, None)
+                cleanup.verify_checkout(origins, self.run, repo, None)
             pull["state"] = "MERGED"
             pull["headRefOid"] = "0" * 40
             with self.assertRaisesRegex(cleanup.Keep, "exact branch and commit"):
-                cleanup.verify_checkout(self.policy, self.run, repo, None)
+                cleanup.verify_checkout(origins, self.run, repo, None)
             self.run.git(repo, "update-index", "--assume-unchanged", "file.txt")
             (repo / "file.txt").write_text("local edit hidden from status")
             with self.assertRaisesRegex(cleanup.Keep, "does not inspect every tracked file"):
-                cleanup.verify_checkout(self.policy, self.run, repo, None)
+                cleanup.verify_checkout(origins, self.run, repo, None)
             self.run.git(repo, "update-index", "--no-assume-unchanged", "file.txt")
             (repo / "draft.txt").write_text("local work")
             with self.assertRaisesRegex(cleanup.Keep, "modified, untracked, or ignored"):
-                cleanup.verify_checkout(self.policy, self.run, repo, None)
+                cleanup.verify_checkout(origins, self.run, repo, None)
 
     def test_plist_runs_once_nightly_with_same_cli(self):
         """The user can install the 02:35 schedule after their preview."""
@@ -179,13 +184,24 @@ class WorkspaceTests(unittest.TestCase):
         ])
         self.assertNotIn("RunAtLoad", plist)
 
+    def test_report_rotation_keeps_seven_previous_runs(self):
+        """The newest report becomes previous-1, and the older reports move down."""
+        files = [self.state / "latest.jsonl", *(self.state / f"previous-{i}.jsonl"
+                                                 for i in range(1, 8))]
+        for index, path in enumerate(files):
+            path.write_text(f"report {index}\n")
+            path.chmod(0o600)
+        cleanup.rotate_reports(self.state)
+        self.assertFalse(files[0].exists())
+        self.assertEqual([path.read_text() for path in files[1:]],
+                         [f"report {index}\n" for index in range(7)])
+
     def git_checkout(self):
         """Make a real checkout with a single main commit and a verified primary origin."""
         repo = self.source / "closed-project"
         repo.mkdir()
-        for workspace in [self.primary, repo]:
-            self.run.git(workspace, "init", "--initial-branch=main")
-            self.run.git(workspace, "remote", "add", "origin", "https://github.com/sample/project.git")
+        self.run.git(repo, "init", "--initial-branch=main")
+        self.run.git(repo, "remote", "add", "origin", "https://github.com/sample/project.git")
         (repo / "file.txt").write_text("published\n")
         self.run.git(repo, "add", "file.txt")
         result = subprocess.run([

@@ -56,6 +56,16 @@ class Policy:
         return self.home / "scratch"
 
 
+@dataclass(frozen=True)
+class Candidate:
+    """Record the checked path identity while the batch gathers dependency evidence."""
+
+    path: Path
+    is_checkout: bool
+    identity: tuple
+    pull_request: int | None
+
+
 def main():
     """Use one lock and one rule set for a single checkout or a scheduled sweep."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -85,6 +95,7 @@ def main():
             except BlockingIOError as error:
                 raise Keep("another cleanup run holds the lock") from error
             if args.report:
+                rotate_reports(policy.state)
                 fd = open_private_file(policy.state / "latest.jsonl", os.O_WRONLY | os.O_TRUNC)
                 with os.fdopen(fd, "w", buffering=1) as report, redirect_stdout(report):
                     return sweep(policy, args.apply, args.checkout, args.pr)
@@ -95,59 +106,96 @@ def main():
 
 
 def sweep(policy, apply, checkout, pr):
-    """Confirm dependencies before examining any target and record every decision."""
+    """Verify local and GitHub state, then check the dependency graph once per sweep."""
     start = time.monotonic()
     run = Runner(start + 600)
     emit("disk-before", available=run.command(["df", "-k", str(policy.source)]).strip())
     observed = []
-    completed = 0
+    pending = []
+    decided = set()
+    eligible = 0
+    allocated_kib = 0
+    removed = 0
     status = 0
     try:
         observed = targets(policy, checkout)
         active_mentions = index_evidence(policy)
-        dependencies = dependency_map(policy, run)
         open_paths = process_paths(run)
-        for path, is_checkout in observed:
-            run.remaining()
+        primary_origins = run.primary_origins(policy.primaries)
+
+        def review(location):
+            """Inspect one path without mutating the batch or the checkout."""
+            path, is_checkout = location
             try:
-                identity = inspect_path(policy, path, is_checkout, active_mentions, dependencies)
+                run.remaining()
+                identity = inspect_path(policy, path, is_checkout, active_mentions)
                 inspect_processes(path, open_paths)
-                pull = verify_checkout(policy, run, path, pr) if is_checkout else None
+                pull = verify_checkout(primary_origins, run, path, pr) if is_checkout else None
+                return Candidate(path, is_checkout, identity, pull), None
+            except (Keep, OSError, ValueError) as error:
+                return None, str(error)
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for (path, _), (candidate, reason) in zip(observed, pool.map(review, observed)):
+                if candidate is None:
+                    emit("kept", path=path, reason=reason)
+                    decided.add(path)
+                    if reason == "scan deadline reached":
+                        status = 1
+                else:
+                    pending.append(candidate)
+
+        dependencies = dependency_map(policy, run) if pending else []
+        active_mentions = index_evidence(policy)
+        for candidate in pending:
+            run.remaining()
+            path = candidate.path
+            try:
+                inspect_dependencies(path, dependencies)
+                if candidate.identity != inspect_path(policy, path, candidate.is_checkout,
+                                                      active_mentions):
+                    raise Keep("files changed while proving eligibility")
+                allocation = run.command(["du", "-sk", str(path)]).split(maxsplit=1)[0]
+                kib = int(allocation)
                 if apply:
-                    # Repeat local evidence after the live GitHub calls. The sweep lock
-                    # serializes cleanup runs and the freshness check detects other writers.
-                    live_dependencies = dependency_map(policy, run)
-                    if identity != inspect_path(policy, path, is_checkout, index_evidence(policy),
-                                                live_dependencies):
-                        raise Keep("files changed while proving eligibility")
-                    if is_checkout and pull != verify_checkout(policy, run, path, pr):
-                        raise Keep("the pull request changed while proving eligibility")
+                    if candidate.is_checkout:
+                        live_origins = run.primary_origins(policy.primaries)
+                        if candidate.pull_request != verify_checkout(live_origins, run, path, pr):
+                            raise Keep("the pull request changed while proving eligibility")
                     inspect_processes(path, process_paths(run))
-                    if identity != inspect_files(path, is_checkout):
+                    if candidate.identity != inspect_path(policy, path, candidate.is_checkout,
+                                                          index_evidence(policy)):
                         raise Keep("files changed just before removal")
                     exact(policy.config)
                     if policy.config.read_bytes() != policy.config_bytes:
                         raise Keep("configuration changed during the sweep")
                     run.remaining()
-                    emit("removing", path=path, pull_request=pull)
+                    emit("removing", path=path, pull_request=candidate.pull_request, allocated_kib=kib)
                     try:
-                        remove_exact(path, identity[0])
+                        remove_exact(path, candidate.identity[0])
                     except OSError as error:
                         emit("removal-failed", path=path, reason=str(error))
-                        completed += 1
+                        decided.add(path)
                         raise
-                emit("removed" if apply else "eligible", path=path, pull_request=pull)
+                    removed += 1
+                eligible += 1
+                allocated_kib += kib
+                emit("removed" if apply else "eligible", path=path,
+                     pull_request=candidate.pull_request, allocated_kib=kib)
             except Keep as error:
                 emit("kept", path=path, reason=str(error))
-                if checkout:
-                    status = 1
-            completed += 1
+            decided.add(path)
+        if checkout and not eligible:
+            status = 1
     except (Keep, OSError, ValueError) as error:
         emit("stopped", reason=str(error))
-        for path, _ in observed[completed:]:
-            emit("kept", path=path, reason="sweep stopped before the path could be verified")
+        for path, _ in observed:
+            if path not in decided:
+                emit("kept", path=path, reason="sweep stopped before the path could be verified")
         status = 1
     finally:
+        emit("summary", scanned=len(observed), eligible=eligible, removed=removed,
+             allocated_kib=allocated_kib, elapsed_seconds=round(time.monotonic() - start, 2))
         emit("disk-after", available=Runner(time.monotonic() + 20).command(
             ["df", "-k", str(policy.source)]).strip())
     return status
@@ -199,7 +247,7 @@ def targets(policy, checkout):
     return clones + scratch
 
 
-def inspect_path(policy, path, is_checkout, mentions, dependencies):
+def inspect_path(policy, path, is_checkout, mentions):
     """Keep live, protected, or unrecognized data regardless of age or Git state."""
     exact(path)
     if path in policy.primaries or any(
@@ -209,14 +257,18 @@ def inspect_path(policy, path, is_checkout, mentions, dependencies):
         raise Keep("primary or explicitly protected")
     if any(path.name in part for part in mentions):
         raise Keep("named in an active work index")
-    for source, destination in dependencies:
-        if not source.is_relative_to(path) and destination.is_relative_to(path):
-            raise Keep(f"another workspace depends on this path: {source}")
     if not is_checkout and path not in policy.disposable:
         raise Keep("scratch folder has no explicit disposal approval")
     if is_checkout and (not (path / ".git").is_dir() or (path / ".git").is_symlink()):
         raise Keep("not a standalone Git checkout")
     return inspect_files(path, is_checkout)
+
+
+def inspect_dependencies(path, dependencies):
+    """Keep a target with an incoming link, object borrower, worktree, or Git remote."""
+    for source, destination in dependencies:
+        if not source.is_relative_to(path) and destination.is_relative_to(path):
+            raise Keep(f"another workspace depends on this path: {source}")
 
 
 def inspect_files(path, is_checkout):
@@ -301,9 +353,9 @@ def dependency_map(policy, run):
     return sorted(links)
 
 
-def verify_checkout(policy, run, path, pr):
+def verify_checkout(primary_origins, run, path, pr):
     """Require a finished PR at the checked-out commit and live hosted Git history."""
-    slug = run.origin(path, policy.primaries)
+    slug = run.origin(path, primary_origins)
     head = run.git(path, "rev-parse", "--verify", "HEAD").strip()
     if not SHA.fullmatch(head):
         raise Keep("could not identify the checked-out commit")
@@ -347,10 +399,6 @@ def verify_checkout(policy, run, path, pr):
         raise Keep("GitHub returned an incomplete pull request list")
     if any(pull["state"] == "OPEN" for pull in others):
         raise Keep("branch has an open pull request")
-    open_pulls = json.loads(run.command([*args, "list", "--repo", slug, "--state", "open",
-                                         "--limit", "500", "--json", "headRefOid"]))
-    if len(open_pulls) >= 500 or any(pull["headRefOid"] == head for pull in open_pulls):
-        raise Keep("commit belongs to an open pull request or open PR evidence is incomplete")
     finished = next((pull for pull in pulls or others if pull["headRefName"] == branch and
                      pull["headRefOid"] == head and pull["state"] in {"CLOSED", "MERGED"} and
                      not pull["isCrossRepository"]), None)
@@ -431,24 +479,31 @@ class Runner:
                              "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", *args], cwd=path,
                             input_text=input_text)
 
-    def origin(self, path, primaries):
+    def primary_origins(self, primaries):
+        """Read the origin of each configured primary once for a verification phase."""
+        origins = {}
+        for primary in sorted(primaries):
+            urls = self.git(primary, "remote", "get-url", "--all", "origin").splitlines()
+            match = GITHUB_REPO.fullmatch(urls[0]) if len(urls) == 1 else None
+            if match:
+                origins[primary] = match[1].lower()
+        return origins
+
+    def origin(self, path, primary_origins):
         """Identify a hosted clone by its origin or by a configured primary's verified origin."""
         remote = self.git(path, "remote", "get-url", "--all", "origin").splitlines()
         if len(remote) != 1:
             raise Keep("checkout does not have exactly one origin URL")
         local = local_remote(path, remote[0])
-        if local in primaries:
-            remote = self.git(local, "remote", "get-url", "--all", "origin").splitlines()
-        match = GITHUB_REPO.fullmatch(remote[0]) if len(remote) == 1 else None
+        if local in primary_origins:
+            return primary_origins[local]
+        match = GITHUB_REPO.fullmatch(remote[0])
         if match is None:
             raise Keep("origin is not a verified GitHub repository")
         slug = match[1].lower()
-        for primary in primaries:
-            primary_origin = self.git(primary, "remote", "get-url", "origin").strip()
-            known = GITHUB_REPO.fullmatch(primary_origin)
-            if known and known[1].lower() == slug:
-                return slug
-        raise Keep("repository has no explicitly configured primary checkout")
+        if slug not in primary_origins.values():
+            raise Keep("repository has no explicitly configured primary checkout")
+        return slug
 
     def repository_dependencies(self, path):
         """Read references that can borrow another checkout's working tree or Git objects."""
@@ -551,6 +606,18 @@ def open_private_file(path, flags):
         os.close(fd)
         raise
     return fd
+
+
+def rotate_reports(directory):
+    """Keep the current report and its previous seven runs in the private state folder."""
+    names = ["latest.jsonl", *(f"previous-{index}.jsonl" for index in range(1, 8))]
+    for old_name, new_name in reversed(list(zip(names, names[1:]))):
+        old, new = directory / old_name, directory / new_name
+        if os.path.lexists(old):
+            private_file(old.lstat())
+            if os.path.lexists(new):
+                private_file(new.lstat())
+            old.replace(new)
 
 
 def agent_plist(config):

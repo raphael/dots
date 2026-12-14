@@ -123,8 +123,9 @@ GitHub repository again and check out the pull request commit.
 After reviewing a full preview, use `--launch-agent` to generate a macOS
 LaunchAgent for the same command. Install the generated plist in your user
 LaunchAgents directory and load it with `launchctl bootstrap`. The job runs at
-02:35 local time and writes each run's decisions to `latest.jsonl` beside the
-configuration. Unload the job with `launchctl bootout` to stop it.
+02:35 local time and writes the count, elapsed time, estimated eligible size,
+and per-path decisions to `latest.jsonl` beside the configuration. It retains
+the previous seven reports. Unload the job with `launchctl bootout` to stop it.
 
 ## Maintain
 
