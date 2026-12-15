@@ -4,6 +4,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from dataclasses import dataclass
+from datetime import date
 import fcntl
 import json
 import os
@@ -14,17 +15,24 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.parse import unquote, urlsplit
 
 
 # Keep the rules shared between terminal runs and the scheduled job.
 IDLE_SECONDS = 3 * 24 * 60 * 60
+SCRATCH_IDLE_SECONDS = 7 * 24 * 60 * 60
 JOB_LABEL = "local.workspace-cleanup"
 GITHUB_REPO = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
                          r"([\w.-]+/[\w.-]+?)(?:\.git)?/?", re.ASCII)
 SHA = re.compile(r"[0-9a-f]{40}")
 PR_FIELDS = "number,state,headRefName,headRefOid,isCrossRepository"
+REPRODUCIBLE_OUTPUTS = frozenset({"bin", "dist", "build", "go-cache", ".gocache",
+                                 "check-gocache", "check-modcache", "test-cache",
+                                 ".pytest_cache", ".mypy_cache", ".ruff_cache"})
+NODE_LOCKFILES = frozenset({"package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml",
+                            "yarn.lock", "bun.lock", "bun.lockb"})
 
 
 class Keep(Exception):
@@ -38,7 +46,6 @@ class Policy:
     home: Path
     primaries: frozenset
     protected: frozenset
-    disposable: frozenset
     indexes: tuple
     extra_roots: tuple
     state: Path
@@ -75,11 +82,14 @@ def main():
     parser.add_argument("--pr", type=int, help="Pull request number for --checkout.")
     parser.add_argument("--launch-agent", action="store_true", help="Print the LaunchAgent plist.")
     parser.add_argument("--report", action="store_true", help="Write the latest run to the state folder.")
+    parser.add_argument("--nightly", action="store_true", help="Run the scheduled cleanup policy.")
     args = parser.parse_args()
     if (args.checkout is None) != (args.pr is None) or (args.pr is not None and args.pr < 1):
         parser.error("--checkout requires a positive --pr number")
-    if args.launch_agent and (args.apply or args.checkout or args.report):
+    if args.launch_agent and (args.apply or args.checkout or args.report or args.nightly):
         parser.error("--launch-agent only writes a plist to stdout")
+    if args.nightly and (args.apply or args.checkout or args.report):
+        parser.error("--nightly owns the scheduled report and starts with seven report-only runs")
 
     try:
         config = exact(args.config)
@@ -94,11 +104,18 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as error:
                 raise Keep("another cleanup run holds the lock") from error
-            if args.report:
+            if args.report or args.nightly:
+                apply = nightly_applies(policy.state) if args.nightly else args.apply
                 rotate_reports(policy.state)
                 fd = open_private_file(policy.state / "latest.jsonl", os.O_WRONLY | os.O_TRUNC)
                 with os.fdopen(fd, "w", buffering=1) as report, redirect_stdout(report):
-                    return sweep(policy, args.apply, args.checkout, args.pr)
+                    if args.nightly:
+                        emit("schedule", mode="apply" if apply else "preview",
+                             preview_days_completed=len(preview_days(policy.state)))
+                    result = sweep(policy, apply, args.checkout, args.pr)
+                    if args.nightly and not apply and result == 0:
+                        record_preview_day(policy.state)
+                    return result
             return sweep(policy, args.apply, args.checkout, args.pr)
     except (Keep, OSError, ValueError) as error:
         print(f"Workspace cleanup stopped: {error}", file=sys.stderr)
@@ -122,6 +139,7 @@ def sweep(policy, apply, checkout, pr):
         active_mentions = index_evidence(policy)
         open_paths = process_paths(run)
         primary_origins = run.primary_origins(policy.primaries)
+        prs = open_pull_requests(run, set(primary_origins.values())) if not checkout else {}
 
         def review(location):
             """Inspect one path without mutating the batch or the checkout."""
@@ -130,7 +148,11 @@ def sweep(policy, apply, checkout, pr):
                 run.remaining()
                 identity = inspect_path(policy, path, is_checkout, active_mentions)
                 inspect_processes(path, open_paths)
-                pull = verify_checkout(primary_origins, run, path, pr) if is_checkout else None
+                if is_checkout:
+                    pull = verify_checkout(primary_origins, run, path, pr)
+                else:
+                    verify_scratch(policy, run, path, identity[3], prs)
+                    pull = None
                 return Candidate(path, is_checkout, identity, pull), None
             except (Keep, OSError, ValueError) as error:
                 return None, str(error)
@@ -162,6 +184,9 @@ def sweep(policy, apply, checkout, pr):
                         live_origins = run.primary_origins(policy.primaries)
                         if candidate.pull_request != verify_checkout(live_origins, run, path, pr):
                             raise Keep("the pull request changed while proving eligibility")
+                    else:
+                        current_prs = open_pull_requests(run, set(primary_origins.values()))
+                        verify_scratch(policy, run, path, candidate.identity[3], current_prs)
                     inspect_processes(path, process_paths(run))
                     if candidate.identity != inspect_path(policy, path, candidate.is_checkout,
                                                           index_evidence(policy)):
@@ -205,14 +230,13 @@ def load_policy(config, home):
     """Require explicit primary paths and a readable active work index."""
     content = config.read_bytes()
     settings = json.loads(content)
-    fields = ("primary_checkouts", "protected_paths", "disposable_scratch", "active_indexes",
-              "dependency_roots")
+    fields = ("primary_checkouts", "protected_paths", "active_indexes", "dependency_roots")
     if not isinstance(settings, dict) or settings.keys() != set(fields):
         raise Keep(f"configuration must contain {', '.join(fields)}")
     if any(not isinstance(settings[key], list) or
            any(not isinstance(value, str) for value in settings[key]) for key in fields):
         raise Keep("each configuration field must contain a list of paths")
-    primaries, protected, disposable, indexes, roots = (
+    primaries, protected, indexes, roots = (
         tuple(exact(Path(value)) for value in settings[key]) for key in fields
     )
     source = exact(home / "src")
@@ -226,12 +250,10 @@ def load_policy(config, home):
         raise Keep("primary checkouts must list at least one immediate child of ~/src")
     if not indexes:
         raise Keep("list at least one active work index")
-    if any(folder.parent.parent != scratch for folder in disposable):
-        raise Keep("disposable scratch must list exact ~/scratch/<agent>/<task> paths")
     if any(not folder.is_dir() for folder in (*primaries, *roots, source, scratch)):
         raise Keep("a primary checkout or dependency root is missing")
     return Policy(home, frozenset(primaries), frozenset((*protected, state, *indexes)),
-                  frozenset(disposable), indexes, roots, state, config, content)
+                  indexes, roots, state, config, content)
 
 
 def targets(policy, checkout):
@@ -255,10 +277,9 @@ def inspect_path(policy, path, is_checkout, mentions):
         for protected in policy.protected
     ):
         raise Keep("primary or explicitly protected")
-    if any(path.name in part for part in mentions):
+    name = path.name if is_checkout else str(path.relative_to(policy.home))
+    if any(name in part for part in mentions):
         raise Keep("named in an active work index")
-    if not is_checkout and path not in policy.disposable:
-        raise Keep("scratch folder has no explicit disposal approval")
     if is_checkout and (not (path / ".git").is_dir() or (path / ".git").is_symlink()):
         raise Keep("not a standalone Git checkout")
     return inspect_files(path, is_checkout)
@@ -272,14 +293,16 @@ def inspect_dependencies(path, dependencies):
 
 
 def inspect_files(path, is_checkout):
-    """Use the newest file at any depth and keep nested repositories and mount points."""
+    """Use the newest file and discover scratch repositories without following symlinks."""
     root = path.lstat()
     if not stat.S_ISDIR(root.st_mode) or root.st_uid != os.getuid():
         raise Keep("folder is not a directory owned by this user")
     identity = root.st_dev, root.st_ino
     newest = 0
     last_change = root.st_ctime_ns
-    cutoff = time.time() - IDLE_SECONDS
+    days = 3 if is_checkout else 7
+    cutoff = time.time() - (IDLE_SECONDS if is_checkout else SCRATCH_IDLE_SECONDS)
+    repositories = set()
     pending = [path]
     while pending:
         with os.scandir(pending.pop()) as entries:
@@ -288,22 +311,29 @@ def inspect_files(path, is_checkout):
                 if item.st_dev != root.st_dev or item.st_uid != root.st_uid:
                     raise Keep("contains a mount or files owned by another user")
                 name = Path(entry.path)
-                if entry.name == ".git" and not (is_checkout and name.parent == path):
-                    raise Keep("contains a nested Git repository")
+                if entry.name == ".git":
+                    if is_checkout and name.parent != path:
+                        raise Keep("contains a nested Git repository")
+                    if not is_checkout:
+                        repositories.add(name.parent)
                 if entry.name == "HEAD" and (name.parent / "objects").is_dir() and (
                     name.parent / "refs"
-                ).is_dir() and name.parent != path / ".git":
-                    raise Keep("contains a bare Git repository")
+                ).is_dir() and name.parent.name != ".git":
+                    if is_checkout:
+                        raise Keep("contains a bare Git repository")
+                    repositories.add(name.parent)
                 last_change = max(last_change, item.st_ctime_ns)
                 if stat.S_ISDIR(item.st_mode):
                     pending.append(name)
                 elif stat.S_ISREG(item.st_mode) or stat.S_ISLNK(item.st_mode):
                     if item.st_mtime >= cutoff:
-                        raise Keep("a file was modified within three days")
+                        raise Keep(f"a file was modified within {days} days")
                     newest = max(newest, item.st_mtime_ns)
                 else:
                     raise Keep("contains a socket, device, or other special file")
-    return identity, newest, last_change
+    if not newest and root.st_mtime >= cutoff:
+        raise Keep(f"an empty folder was modified within {days} days")
+    return identity, newest, last_change, tuple(sorted(repositories))
 
 
 def index_evidence(policy):
@@ -364,20 +394,9 @@ def verify_checkout(primary_origins, run, path, pr):
             or run.git(path, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
             != str(path / ".git")):
         raise Keep("Git metadata belongs to a different checkout")
-    if run.git(path, "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching",
-               "--ignore-submodules=none"):
-        raise Keep("checkout contains modified, untracked, or ignored files")
-    flags = run.git(path, "ls-files", "-v", "-z").split("\0")
-    if any(row and (row[0] == "S" or row[0].islower()) for row in flags):
-        raise Keep("Git status does not inspect every tracked file")
-    if run.git(path, "for-each-ref", "--format=%(refname)", "refs/stash"):
-        raise Keep("checkout has a stash")
+    inspect_git_worktree(run, path)
     if run.git(path, "worktree", "list", "--porcelain").count("worktree ") != 1:
         raise Keep("checkout has linked worktrees")
-    if run.git(path, "rev-parse", "--is-shallow-repository").strip() != "false" or (
-        path / ".git/info/grafts"
-    ).exists():
-        raise Keep("Git history is shallow or rewritten locally")
     hooks = path / ".git/hooks"
     if (path / ".git/lfs").exists() or (hooks.is_dir() and
             any(not hook.name.endswith(".sample") for hook in hooks.iterdir())):
@@ -409,8 +428,103 @@ def verify_checkout(primary_origins, run, path, pr):
     return finished["number"]
 
 
+def inspect_git_worktree(run, path):
+    """Preserve local edits and ignored files outside the reproducible output directories."""
+    if run.git(path, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none"):
+        raise Keep("checkout contains modified or untracked files")
+    flags = run.git(path, "ls-files", "-v", "-z").split("\0")
+    if any(row and (row[0] == "S" or row[0].islower()) for row in flags):
+        raise Keep("Git status does not inspect every tracked file")
+    ignored = [item for item in run.git(path, "ls-files", "--others", "--ignored",
+                                       "--exclude-standard", "--directory", "-z").split("\0") if item]
+    if ignored:
+        tracked = {Path(row[2:]) for row in flags if row}
+        unknown = [name for name in ignored if not reproducible_output(name, tracked)]
+        if unknown:
+            raise Keep("ignored paths outside the reproducible outputs list " +
+                       json.dumps(unknown[:8], ensure_ascii=True))
+
+
+def reproducible_output(name, tracked):
+    """Match only an approved directory and require a tracked lockfile for node_modules."""
+    path = Path(name)
+    directories = path.parts if name.endswith("/") else path.parts[:-1]
+    for index, directory in enumerate(directories):
+        if directory in REPRODUCIBLE_OUTPUTS:
+            return True
+        if directory == "node_modules":
+            parent = Path(*directories[:index])
+            return any(parent / lock in tracked for lock in NODE_LOCKFILES)
+    return False
+
+
+def open_pull_requests(run, slugs):
+    """Read live open PR citations for scratch folders and record incomplete repository evidence."""
+    def read(slug):
+        """Return no proof when the host cannot return this repository's full open list."""
+        try:
+            pulls = json.loads(run.command(["gh", "pr", "list", "--repo", slug, "--state", "open",
+                                            "--limit", "500", "--json", "body,headRefName,headRefOid"]))
+            return slug, pulls if len(pulls) < 500 else None
+        except (Keep, ValueError):
+            return slug, None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return dict(pool.map(read, sorted(slugs)))
+
+
+def verify_scratch(policy, run, path, repositories, prs):
+    """Protect open PR citations and published repositories with local-only work."""
+    reference = path.relative_to(policy.home).as_posix()
+    for pulls in prs.values():
+        if pulls is None:
+            raise Keep("could not verify open pull request references")
+        if any(reference in (pull["body"] or "") for pull in pulls):
+            raise Keep("a scratch folder is cited by an open pull request")
+    for repository in repositories:
+        git_dir = Path(run.git(repository, "rev-parse", "--path-format=absolute",
+                               "--git-common-dir").strip()).resolve()
+        if not git_dir.is_relative_to(path):
+            raise Keep("scratch Git metadata belongs to a different workspace")
+        remotes = run.git(repository, "remote").splitlines()
+        urls = [url for remote in remotes for url in run.git(
+            repository, "remote", "get-url", "--all", remote
+        ).splitlines()]
+        hosted = set()
+        for url in urls:
+            match = GITHUB_REPO.fullmatch(url)
+            if match:
+                hosted.add(match[1].lower())
+            else:
+                local = local_remote(repository, url)
+                if local is None or not local.is_relative_to(path):
+                    raise Keep("scratch repository has a remote outside the verified fixture folder")
+        if not hosted:
+            continue
+        if len(hosted) != 1:
+            raise Keep("scratch GitHub repository identity is ambiguous")
+        slug = next(iter(hosted))
+        head = run.git(repository, "rev-parse", "--verify", "HEAD").strip()
+        branch = run.git(repository, "rev-parse", "--abbrev-ref", "HEAD").strip()
+        pulls = prs.get(slug) if slug in prs else open_pull_requests(run, {slug}).get(slug)
+        if pulls is None:
+            raise Keep("could not verify open pull requests for a scratch Git repository")
+        if any(pull["headRefOid"] == head or pull["headRefName"] == branch or
+               reference in (pull["body"] or "") for pull in pulls):
+            raise Keep("scratch Git checkout belongs to an open pull request")
+        if run.git(repository, "rev-parse", "--is-bare-repository").strip() == "false":
+            inspect_git_worktree(run, repository)
+        prove_stored_commits(run, repository, slug, head)
+
+
 def prove_stored_commits(run, path, slug, head):
     """Compare every Git object, including dangling objects, to live GitHub refs."""
+    if run.git(path, "for-each-ref", "--format=%(refname)", "refs/stash"):
+        raise Keep("checkout has a stash")
+    grafts = Path(run.git(path, "rev-parse", "--path-format=absolute", "--git-path",
+                          "info/grafts").strip())
+    if run.git(path, "rev-parse", "--is-shallow-repository").strip() != "false" or grafts.exists():
+        raise Keep("Git history is shallow or rewritten locally")
     advertised = run.command([
         "git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
         "ls-remote", f"https://github.com/{slug}.git", "refs/heads/*", "refs/tags/*",
@@ -547,19 +661,20 @@ def local_remote(workspace, url):
 
 
 def process_paths(run):
-    """List the absolute paths held open by visible processes."""
+    """Index open paths and their parents once for every candidate in the sweep."""
     records = run.command(["lsof", "-nP", "-F0n"])
     opened = set()
     for field in records.split("\0"):
         value = field.lstrip("\n")
         if value.startswith("n/"):
-            opened.add(Path(value[1:].removeprefix("/System/Volumes/Data")))
+            path = Path(value[1:].removeprefix("/System/Volumes/Data"))
+            opened.update((path, *path.parents))
     return opened
 
 
 def inspect_processes(path, opened):
     """Keep folders with a current working directory or an open file."""
-    if any(active.is_relative_to(path) for active in opened):
+    if path in opened:
         raise Keep("folder or a descendant is open in a process")
 
 
@@ -620,13 +735,41 @@ def rotate_reports(directory):
             old.replace(new)
 
 
+def preview_days(directory):
+    """Read the distinct calendar days on which a nightly preview completed."""
+    path = directory / "nightly-preview-days.json"
+    if not os.path.lexists(path):
+        return set()
+    private_file(path.lstat())
+    values = json.loads(path.read_bytes())
+    if not isinstance(values, list) or len(values) > 7:
+        raise Keep("invalid first-week preview record")
+    return {date.fromisoformat(value).isoformat() for value in values}
+
+
+def nightly_applies(directory):
+    """Enable scheduled removal only after seven previous dates had complete reports."""
+    return len(preview_days(directory) - {date.today().isoformat()}) == 7
+
+
+def record_preview_day(directory):
+    """Record a successful preview while holding the sweep lock."""
+    history = preview_days(directory)
+    history.add(date.today().isoformat())
+    with tempfile.NamedTemporaryFile(mode="w", dir=directory, prefix=".preview-days.",
+                                     delete=False) as report:
+        json.dump(sorted(history), report)
+        output = Path(report.name)
+    output.replace(directory / "nightly-preview-days.json")
+
+
 def agent_plist(config):
     """Use the same command line for the local nightly job at 02:35."""
     path = os.pathsep.join(entry for entry in os.get_exec_path() if Path(entry).is_absolute())
     return plistlib.dumps({
         "Label": JOB_LABEL,
         "ProgramArguments": [sys.executable, "-B", str(Path(__file__).resolve()),
-                             "--config", str(config), "--apply", "--report"],
+                             "--config", str(config), "--nightly"],
         "EnvironmentVariables": {"PATH": path},
         "StartCalendarInterval": {"Hour": 2, "Minute": 35},
         "Umask": 0o077,

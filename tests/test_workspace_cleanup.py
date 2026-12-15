@@ -39,7 +39,6 @@ class WorkspaceTests(unittest.TestCase):
             "primary_checkouts": [str(self.primary)],
             "protected_paths": [],
             "active_indexes": [str(self.index)],
-            "disposable_scratch": [str(self.target)],
             "dependency_roots": [],
         }
         self.config.write_text(json.dumps(self.settings))
@@ -51,7 +50,7 @@ class WorkspaceTests(unittest.TestCase):
         self.file = self.target / "nested" / "artifact.txt"
         self.file.parent.mkdir()
         self.file.write_text("test artifact\n")
-        old = time.time() - 4 * 86400
+        old = time.time() - 8 * 86400
         os.utime(self.file, (old, old))
 
     def test_preview_keeps_files_and_apply_removes_only_exact_target(self):
@@ -59,6 +58,7 @@ class WorkspaceTests(unittest.TestCase):
         neighbor = self.scratch / "another-task"
         neighbor.mkdir()
         with (patch.object(cleanup, "process_paths", return_value=set()),
+              patch.object(cleanup, "open_pull_requests", return_value={}),
               patch.object(cleanup, "dependency_map", wraps=cleanup.dependency_map) as scan):
             self.assertEqual(cleanup.sweep(self.policy, False, None, None), 0)
             self.assertTrue(self.file.exists())
@@ -72,18 +72,21 @@ class WorkspaceTests(unittest.TestCase):
     def test_recent_deep_file_blocks_removal(self):
         """A recently edited descendant protects the whole folder."""
         os.utime(self.file, None)
-        with self.assertRaisesRegex(cleanup.Keep, "modified within three days"):
+        with self.assertRaisesRegex(cleanup.Keep, "modified within 7 days"):
             cleanup.inspect_path(self.policy, self.target, False, [])
 
-    def test_scratch_requires_approval_and_preserves_git(self):
-        """Even explicitly disposable scratch must retain nested Git work."""
-        other = self.scratch / "uncategorized"
-        other.mkdir()
-        with self.assertRaisesRegex(cleanup.Keep, "no explicit disposal approval"):
-            cleanup.inspect_path(self.policy, other, False, [])
-        (self.file.parent / ".git").mkdir()
-        with self.assertRaisesRegex(cleanup.Keep, "nested Git repository"):
-            cleanup.inspect_path(self.policy, self.target, False, [])
+    def test_scratch_pr_refs_and_local_fixture(self):
+        """Old scratch can contain a local fixture, and an open pull request protects it."""
+        fixture = self.file.parent
+        self.run.git(fixture, "init", "--initial-branch=main")
+        cleanup.verify_scratch(self.policy, self.run, self.target, (fixture,), {})
+        with self.assertRaisesRegex(cleanup.Keep, "cited by an open pull request"):
+            cleanup.verify_scratch(self.policy, self.run, self.target, (fixture,), {
+                "sample/project": [{"body": "Captured in ~/scratch/agent/demo"}],
+            })
+        self.run.git(fixture, "remote", "add", "origin", "ssh://gitlab.example/team/project.git")
+        with self.assertRaisesRegex(cleanup.Keep, "outside the verified fixture folder"):
+            cleanup.verify_scratch(self.policy, self.run, self.target, (fixture,), {})
 
     def test_index_missing_or_mentions_target(self):
         """An unreadable index aborts evidence collection and a mention keeps its target."""
@@ -172,17 +175,36 @@ class WorkspaceTests(unittest.TestCase):
                 cleanup.verify_checkout(origins, self.run, repo, None)
             self.run.git(repo, "update-index", "--no-assume-unchanged", "file.txt")
             (repo / "draft.txt").write_text("local work")
-            with self.assertRaisesRegex(cleanup.Keep, "modified, untracked, or ignored"):
+            with self.assertRaisesRegex(cleanup.Keep, "modified or untracked"):
                 cleanup.verify_checkout(origins, self.run, repo, None)
 
     def test_plist_runs_once_nightly_with_same_cli(self):
         """The user can install the 02:35 schedule after their preview."""
         plist = plistlib.loads(cleanup.agent_plist(self.config))
         self.assertEqual(plist["StartCalendarInterval"], {"Hour": 2, "Minute": 35})
-        self.assertEqual(plist["ProgramArguments"][-4:], [
-            "--config", str(self.config), "--apply", "--report",
+        self.assertEqual(plist["ProgramArguments"][-3:], [
+            "--config", str(self.config), "--nightly",
         ])
         self.assertNotIn("RunAtLoad", plist)
+
+    def test_nightly_first_week_stays_in_preview(self):
+        """Seven complete nightly previews on distinct dates precede scheduled deletion."""
+        self.assertFalse(cleanup.nightly_applies(self.state))
+        cleanup.record_preview_day(self.state)
+        cleanup.record_preview_day(self.state)
+        self.assertEqual(len(cleanup.preview_days(self.state)), 1)
+        marker = self.state / "nightly-preview-days.json"
+        marker.write_text(json.dumps([f"2000-01-{i:02d}" for i in range(1, 7)]))
+        self.assertFalse(cleanup.nightly_applies(self.state))
+        marker.write_text(json.dumps([f"2000-01-{i:02d}" for i in range(1, 8)]))
+        self.assertTrue(cleanup.nightly_applies(self.state))
+
+    def test_ignored_approval_requires_known_reproducible_output(self):
+        """Node dependencies require a tracked lockfile and arbitrary ignored data stays."""
+        self.assertTrue(cleanup.reproducible_output("ui/node_modules/", {Path("ui/yarn.lock")}))
+        self.assertTrue(cleanup.reproducible_output("bin/tool", set()))
+        self.assertFalse(cleanup.reproducible_output("ui/node_modules/", {Path("yarn.lock")}))
+        self.assertFalse(cleanup.reproducible_output("drafts/local-note.txt", set()))
 
     def test_report_rotation_keeps_seven_previous_runs(self):
         """The newest report becomes previous-1, and the older reports move down."""

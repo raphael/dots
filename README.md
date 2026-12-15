@@ -85,7 +85,7 @@ The tmux clipboard bindings use macOS `pbcopy`.
 ## Clean up finished workspaces
 
 Run the [workspace cleanup command](config/workspace_cleanup.py) to preview which
-finished checkouts and disposable scratch folders you can reclaim. It reports
+finished checkouts and idle scratch folders you can reclaim. It reports
 the available disk space and the reason it kept each folder. Use Python 3.11
 or later, Git, and a signed-in GitHub CLI.
 
@@ -96,7 +96,6 @@ Set the directory mode to `0700` and the configuration file mode to `0600`.
 | --- | --- |
 | `primary_checkouts` | The exact main checkout for each repository this tool may clean up. |
 | `protected_paths` | Any other paths to keep, including folders on hold. |
-| `disposable_scratch` | Exact scratch task folders whose contents you have authorized for deletion. Start with an empty list. |
 | `active_indexes` | At least one current work index that lists active workspaces. Missing or empty indexes stop cleanup. |
 | `dependency_roots` | Other folders where local Git clones, symlinks, or worktrees may depend on these workspaces. The tool already scans `~/src` and `~/scratch`. |
 
@@ -116,16 +115,25 @@ python3 -B config/workspace_cleanup.py --config "$cleanup_config" \
 Add `--apply` to the corresponding command when you are ready to remove eligible
 folders. The tool keeps primary, active, dependent, and recently modified folders.
 It also keeps checkouts with local work, unverified Git objects, or no closed or
-merged pull request at their checked-out commit. It keeps scratch folders that
-contain Git repositories. After removing an eligible checkout you can clone its
-GitHub repository again and check out the pull request commit.
+merged pull request at their checked-out commit. A checkout must be idle for
+three days. Reproducible ignored output can remain in the checkout, including
+build and test cache directories and `node_modules` installed from a tracked
+lockfile. The report lists ignored paths that prevented cleanup.
+
+A scratch task folder must be idle for seven days and clear of active work
+references. Local test repositories can stay with the scratch task. A nested
+GitHub checkout also needs verified hosted Git objects and a clean working tree.
+After removing an eligible checkout you can clone its GitHub repository again
+and check out the pull request commit.
 
 After reviewing a full preview, use `--launch-agent` to generate a macOS
 LaunchAgent for the same command. Install the generated plist in your user
 LaunchAgents directory and load it with `launchctl bootstrap`. The job runs at
 02:35 local time and writes the count, elapsed time, estimated eligible size,
-and per-path decisions to `latest.jsonl` beside the configuration. It retains
-the previous seven reports. Unload the job with `launchctl bootout` to stop it.
+and per-path decisions to `latest.jsonl` beside the configuration. The job only
+reports for its first seven successful nights and enables deletion the next
+night. It retains the previous seven reports. Unload the job with `launchctl
+bootout` to stop it.
 
 ## Maintain
 
