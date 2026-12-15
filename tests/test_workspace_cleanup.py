@@ -120,6 +120,25 @@ class WorkspaceTests(unittest.TestCase):
             cleanup.remove_exact(self.target, identity)
         self.assertTrue(self.target.is_dir())
 
+    def test_disappearing_test_folder_only_allows_a_preview(self):
+        """A concurrent test may remove its folder without authorizing a deletion."""
+        transient = self.scratch / "test-fixture"
+        scan = os.scandir
+
+        def disappearing(path):
+            """Remove the already discovered directory before its scan starts."""
+            if path == transient:
+                transient.rmdir()
+            return scan(path)
+
+        transient.mkdir()
+        with patch.object(cleanup.os, "scandir", side_effect=disappearing):
+            cleanup.dependency_map(self.policy, self.run, preview=True)
+        transient.mkdir()
+        with patch.object(cleanup.os, "scandir", side_effect=disappearing):
+            with self.assertRaises(FileNotFoundError):
+                cleanup.dependency_map(self.policy, self.run)
+
     def test_live_process_path_blocks_removal(self):
         """Read a file name from lsof's NUL-separated output."""
         with patch.object(self.run, "command", return_value=f"p5\0\nn{self.file}\0\n"):

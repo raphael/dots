@@ -167,7 +167,7 @@ def sweep(policy, apply, checkout, pr):
                 else:
                     pending.append(candidate)
 
-        dependencies = dependency_map(policy, run) if pending else []
+        dependencies = dependency_map(policy, run, preview=not apply) if pending else []
         active_mentions = index_evidence(policy)
         for candidate in pending:
             run.remaining()
@@ -348,18 +348,24 @@ def index_evidence(policy):
     return lines
 
 
-def dependency_map(policy, run):
+def dependency_map(policy, run, *, preview=False):
     """Inspect declared workspace roots for symlinks, worktree pointers and Git borrowers."""
     repositories, links, seen = set(), set(), set()
-    pending = [policy.source, policy.scratch, *policy.extra_roots]
+    roots = {policy.source, policy.scratch, *policy.extra_roots}
+    pending = sorted(roots)
     while pending:
         run.remaining()
         folder = pending.pop()
         if folder in seen:
             continue
         seen.add(folder)
-        with os.scandir(folder) as stream:
-            entries = list(stream)
+        try:
+            with os.scandir(folder) as stream:
+                entries = list(stream)
+        except FileNotFoundError:
+            if preview and folder not in roots and disappeared(folder):
+                continue
+            raise
         names = {entry.name for entry in entries}
         bare = {"HEAD", "config", "objects", "refs"}.issubset(names)
         if bare or ".git" in names:
@@ -372,15 +378,28 @@ def dependency_map(policy, run):
                 entry.is_dir(follow_symlinks=False)
             ):
                 pending.append(path)
+    def repository_evidence(repository):
+        """A missing repository no longer contributes local dependencies to a preview."""
+        try:
+            return run.repository_dependencies(repository)
+        except (Keep, FileNotFoundError) as error:
+            if preview and repository not in roots and disappeared(repository):
+                return []
+            raise Keep(f"dependency evidence is incomplete at {repository}: {error}") from error
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        ordered = sorted(repositories)
-        evidence = pool.map(run.repository_dependencies, ordered)
-        for repository in ordered:
-            try:
-                links.update(next(evidence))
-            except Keep as error:
-                raise Keep(f"dependency evidence is incomplete at {repository}: {error}") from error
+        for refs in pool.map(repository_evidence, sorted(repositories)):
+            links.update(refs)
     return sorted(links)
+
+
+def disappeared(path):
+    """Confirm actual absence, leaving permission and other read errors visible."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    return False
 
 
 def verify_checkout(primary_origins, run, path, pr):
