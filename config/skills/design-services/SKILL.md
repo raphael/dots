@@ -63,5 +63,5 @@ These rules continue "Design before you change" in `~/AGENTS.md` for work on ser
 - For behavior that is already deployed, compare the public or generated contract, the live configuration, and observed execution. A default, a comment, a test, or one setting does not prove a live capability, retention, or timeout. Stop the affected change when they disagree, and say what evidence you could not reach.
 - For behavior that does not exist yet, say that there is no live evidence and prove the design against the proposed contract and configuration.
 - Kubernetes requests and limits belong to the service and its environment overlays.
-- the deployment-state repository selects versions and overlays. Overriding another service's settings needs an explanation and authorization.
+- The deployment-state repository selects versions and overlays. Overriding another service's settings needs an explanation and authorization.
 - Terraform owns machines and node-group capacity.

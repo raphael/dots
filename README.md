@@ -168,11 +168,11 @@ move rules for one stack or task into a skill; do not raise the limit.
 
 ## Previous setup
 
-The old Linux desktop setup remains in Git history at commit
-`aa99f6f7f8272b70e7d707d9935da0e35cb06330`. It included i3, systemd units, Fish /
-Oh My Fish, GIMP state, Spacemacs, hardware scripts, and a broken Neovim link.
-Those files are no longer installed or maintained. Inspect an individual file
-with `git show <commit>:<path>` rather than copying the old tree into your home.
+The old Linux desktop setup remains in earlier Git history (prior to the macOS
+refresh). It included i3, systemd units, Fish / Oh My Fish, GIMP state,
+Spacemacs, hardware scripts, and a broken Neovim link. Those files are no longer
+installed or maintained. Inspect an individual file with
+`git show <commit>:<path>` rather than copying the old tree into your home.
 
 The former bare-Git checkout and whole-home `rsync` instructions are obsolete.
 Shell startup files, Git identity/signing, and current editor settings remain

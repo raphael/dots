@@ -78,10 +78,10 @@ a link to an earlier PR is supporting context, not the explanation.
   deployment order, mixed versions, and rollback constraints; explicitly say
   when no action is required. Link the most useful docs and PRs.
 
-### Public Attribution (`goa-ai`)
+### Public Attribution
 
-- `goa-ai` is public open source; private app and its operational data are private.
-  Never mention or expose private app names, constructs, customers,
+- Never mention or expose private project names, constructs, customers,
   identifiers, private links, scenarios, configuration, deployment details,
-  traces, logs, or telemetry in public branches, commits, PRs, issues, reviews,
-  code, comments, tests, fixtures, documentation, or release notes.
+  traces, logs, or telemetry in public open-source branches, commits, PRs,
+  issues, reviews, code, comments, tests, fixtures, documentation, or release
+  notes.
