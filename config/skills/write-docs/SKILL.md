@@ -16,6 +16,7 @@ The writing rules in `~/AGENTS.md` apply first: state the input, who acts, and t
 
 ## Changing a document
 
+- Before editing an existing rich document (such as a Google Doc or Slides deck), re-read its live revision, named styles, and template palette, and preserve them instead of applying generic default fonts or colors.
 - Replace stale text in place; do not append a correction that leaves the old text standing.
 - Preserve anchors that other pages link to.
 - Update architecture documents and diagrams when a boundary, an owner, stored data, or a major flow changes.
