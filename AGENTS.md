@@ -82,10 +82,11 @@ Start from the actor's goal, the system's edges, trust boundaries, and real reso
 
 ## 7. Screens
 
-- Keep product wording, schemas, and structure independent of sample and test domains.
-- Group long file lists. Let users open each accessible file and review its changes.
-- Give each view one clear primary action, actionable empty/loading/error/redacted states (replace empty skeletons on errors), and honest UI controls (dismissing or closing never sends synthetic chat or wakes an agent). Name things in the user's terms ("Being fixed" means nothing). Keep absences silent at rest unless the user opened that record or expects a result. Preserve unsaved edits across refreshes and conflicts. Theme every form control (no raw `<select>`, `<textarea>`, or `<input>`), use GPU-only `transform`/`opacity` motion, and meet WCAG AA and CWV budgets.
-- Judge a changed journey on rendered screens across widescreen, laptop, and phone viewports—every tab, menu, popover, editor, realistic scale (15+ items), multi-paragraph content, Day-2 reopen, and live transitions (never jumping anchors, dropping failures, or ticking stopwatches)—enforced in regular CI, not opt-in flags. Copy design-board tokens and frames directly and compare captures side by side. A DOM check never proves a screen reads well: look at the image.
+- Keep wording, schemas, and structure independent of sample and test domains. Group long file lists and let users open each accessible file and its changes.
+- Give each view one clear primary action. Use the user's terms. Keep absences quiet until users open the record or expect a result. Make empty, loading, error, and redacted states actionable. Replace skeletons on errors.
+- Closing or dismissing never sends synthetic chat or wakes an agent. Preserve unsaved edits across refreshes and conflicts. Theme every form control. Animate only transform and opacity on the GPU. Meet WCAG AA and CWV budgets.
+- For sign-off, inspect each final screen at reading size without hovering, then check fit and interactions. Judge what looks actionable, headings with real values, spacing, alignment, and code readability. Fix defects across related views and inspect the new renders.
+- Test changed journeys on widescreen, laptop, and phone in regular CI. Cover each tab, menu, popover, and editor, with 15+ items, multiple paragraphs, reopening later, and live transitions without jumping anchors, dropped failures, or ticking stopwatches. Copy design-board tokens and frames directly and compare renders side by side.
 
 ## 8. Writing
 
