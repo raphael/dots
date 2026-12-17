@@ -83,10 +83,10 @@ Start from the actor's goal, the system's edges, trust boundaries, and real reso
 ## 7. Screens
 
 - Keep wording, schemas, and structure independent of sample and test domains. Group long file lists and let users open each accessible file and its changes.
-- Give each view one clear primary action. Use the user's terms. Keep absences quiet until users open the record or expect a result. Make empty, loading, error, and redacted states actionable. Replace skeletons on errors.
-- Closing or dismissing never sends synthetic chat or wakes an agent. Preserve unsaved edits across refreshes and conflicts. Theme every form control. Animate only transform and opacity on the GPU. Meet WCAG AA and CWV budgets.
-- For sign-off, inspect each final screen at reading size without hovering, then check fit and interactions. Judge what looks actionable, headings with real values, spacing, alignment, and code readability. Fix defects across related views and inspect the new renders.
-- Test changed journeys on widescreen, laptop, and phone in regular CI. Cover each tab, menu, popover, and editor, with 15+ items, multiple paragraphs, reopening later, and live transitions without jumping anchors, dropped failures, or ticking stopwatches. Copy design-board tokens and frames directly and compare renders side by side.
+- Give each view one clear primary action. Use users' terms. Keep absences quiet until users open the record or expect a result. Make empty, loading, error, and redacted states actionable. Replace skeletons on errors.
+- Closing or dismissing never sends synthetic chat or wakes an agent. Preserve unsaved edits across refreshes and conflicts. Theme controls. No raw inputs, selects, or textareas. Animate only transform and opacity on the GPU. Meet WCAG AA and CWV budgets.
+- For sign-off, inspect each final screen at reading size without hovering, then check fit and interactions. Judge what looks actionable, headings with real values, spacing, alignment, and code readability. Fix defects across views and inspect new renders.
+- Test changed journeys on widescreen, laptop, and phone in regular CI. Cover each tab, menu, popover, and editor, with 15+ items, multiple paragraphs, Day-2 reopen, and live transitions without jumping anchors, dropped failures, or ticking stopwatches. Copy design-board tokens and frames directly and compare renders side by side.
 
 ## 8. Writing
 
