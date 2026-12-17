@@ -82,13 +82,15 @@ Start from the actor's goal, the system's edges, trust boundaries, and real reso
 
 ## 7. Screens
 
-- A sample or test domain never shapes the product: keep product wording, schemas, and structure independent of the example.
+- Keep product wording, schemas, and structure independent of sample and test domains.
+- Group long file lists. Let users open each accessible file and review its changes.
 - Give each view one clear primary action, actionable empty/loading/error/redacted states (replace empty skeletons on errors), and honest UI controls (dismissing or closing never sends synthetic chat or wakes an agent). Name things in the user's terms ("Being fixed" means nothing). Keep absences silent at rest unless the user opened that record or expects a result. Preserve unsaved edits across refreshes and conflicts. Theme every form control (no raw `<select>`, `<textarea>`, or `<input>`), use GPU-only `transform`/`opacity` motion, and meet WCAG AA and CWV budgets.
 - Judge a changed journey on rendered screens across widescreen, laptop, and phone viewports—every tab, menu, popover, editor, realistic scale (15+ items), multi-paragraph content, Day-2 reopen, and live transitions (never jumping anchors, dropping failures, or ticking stopwatches)—enforced in regular CI, not opt-in flags. Copy design-board tokens and frames directly and compare captures side by side. A DOM check never proves a screen reads well: look at the image.
 
 ## 8. Writing
 
-- State the input or event, who acts, and the visible result or error before any abstraction. Use common words and the established Golden Path and project vocabulary; define terms; avoid session shorthand, nicknames, and metaphors; give an example wherever a label hides a decision or an output. A newcomer must understand without the chat.
+- State the input or event, actor, and visible result or error first. Define terms in common words and use established Golden Path and project vocabulary. Avoid shorthand, nicknames, and metaphors. Give examples where labels hide decisions or outputs. Write for newcomers without the chat.
+- Explain what changes the user's decision and remove repeated context.
 - Write active, connected prose in Google's developer style, giving a service's role before its name. Put dense references (RPCs, types, fields, keys, files and symbols) in tables, examples, or notes.
 
 ## 9. Maintaining these rules
