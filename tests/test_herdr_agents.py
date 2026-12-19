@@ -17,28 +17,29 @@ HOUR_MS = 3600 * 1000
 NOW = 1_000 * HOUR_MS
 CLAUDE = "11111111-2222-3333-4444-555555555555"
 CODEX = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+TEAM = {"chorus.handle": "lead", "chorus.swarm": "team", "chorus.bound": "11"}
 
 
 def terminal(address, root, agent=None, keep=True, state="live", lost=False, name=None,
-             chorus=None, status=None):
+             labels=None, status=None, launch=None):
     """One terminal record in the shape `describe` produces."""
     return {"address": address, "name": name, "keep": keep, "state": state, "lost": lost,
-            "where": "space / tab", "cwd": "/work", "root": root, "chorus": chorus or {},
+            "where": "space / tab", "cwd": "/work", "root": root, "launch": launch,
+            "parent": None, "notify": True, "outlive_parent": False, "labels": labels or {},
             "status": status, "agent": agent}
 
 
-def claude(session=CLAUDE, *args):
+def claude(session=CLAUDE, process="11@a", *args):
     """A Claude Code agent record."""
-    return {"client": "claude", "argv": ["claude", "--dangerously-skip-permissions", *args],
-            "session": session}
+    return {"client": "claude", "process": process, "session": session,
+            "argv": ["claude", "--dangerously-skip-permissions", *args]}
 
 
-def codex(session=CODEX):
+def codex(session=CODEX, process="31@a"):
     """A Codex agent record started from an explicit resume."""
-    return {"client": "codex",
+    return {"client": "codex", "process": process, "session": session,
             "argv": ["/opt/codex/bin/codex", "--no-daemon", "-m", "old-model", "-c",
-                     'model_reasoning_effort="low"', "resume", "01234567-89ab-cdef-0123-456789abcdef"],
-            "session": session}
+                     'model_reasoning_effort="low"', "resume", "01234567-89ab-cdef-0123-456789abcdef"]}
 
 
 def snapshot(seen_ms, *terminals):
@@ -46,105 +47,199 @@ def snapshot(seen_ms, *terminals):
     return {"since_ms": seen_ms, "seen_ms": seen_ms, "terminals": list(terminals)}
 
 
+def lost_worker(**fields):
+    """The worker background terminal after herdr ended it in a loss."""
+    return terminal("t2", None, **{"keep": False, "state": "finished", "lost": True, "name": "worker", **fields})
+
+
 class PlanTests(unittest.TestCase):
-    """Each case is one terminal before and after a loss."""
+    """Each case is one terminal's history and its state after a loss."""
 
     def setUp(self):
         patcher = patch.object(herdr, "codex_threads", return_value={CODEX: ("new-model", "high")})
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def plan(self, history, current, running=None):
+        return herdr.plan(history, current, running or {}, NOW)
+
     def test_pane_with_a_new_root_resumes_its_agent_in_place(self):
-        history = [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude(), chorus={
-            "chorus.handle": "lead", "chorus.swarm": "team"}, status="working"))]
-        [action] = herdr.plan(history, [terminal("t1", "20@b")], NOW)
-        self.assertEqual(("pane", None), (action["mode"], action["skip"]))
+        history = [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude(), labels=TEAM, status="working"))]
+        [action] = self.plan(history, [terminal("t1", "20@b")])
+        self.assertEqual(("pane", None, "lead"), (action["mode"], action["skip"], action["handle"]))
         self.assertEqual(["claude", "--dangerously-skip-permissions", "--resume", CLAUDE], action["command"])
-        self.assertEqual("lead", action["chorus"]["chorus.handle"])
         self.assertTrue(action["was_working"])
 
     def test_pane_is_left_alone_when_its_agent_had_already_exited(self):
         history = [snapshot(NOW - 2 * HOUR_MS, terminal("t1", "10@a", claude())),
                    snapshot(NOW - HOUR_MS, terminal("t1", "10@a"))]
-        self.assertEqual([], herdr.plan(history, [terminal("t1", "20@b")], NOW))
+        self.assertEqual([], self.plan(history, [terminal("t1", "20@b")]))
 
     def test_pane_is_left_alone_once_its_new_shell_ran_an_agent(self):
         history = [snapshot(NOW - 2 * HOUR_MS, terminal("t1", "10@a", claude())),
-                   snapshot(NOW - HOUR_MS, terminal("t1", "20@b", claude("99999999-2222-3333-4444-555555555555")))]
-        self.assertEqual([], herdr.plan(history, [terminal("t1", "20@b")], NOW))
+                   snapshot(NOW - HOUR_MS, terminal("t1", "20@b", claude(process="21@b")))]
+        self.assertEqual([], self.plan(history, [terminal("t1", "20@b")]))
 
     def test_pane_with_the_same_root_was_not_lost(self):
         history = [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude()))]
-        self.assertEqual([], herdr.plan(history, [terminal("t1", "10@a")], NOW))
+        self.assertEqual([], self.plan(history, [terminal("t1", "10@a")]))
+
+    def test_a_snapshot_taken_while_herdr_restarted_the_pane_is_ignored(self):
+        history = [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude())),
+                   snapshot(NOW - HOUR_MS + 1, terminal("t1", None))]
+        [action] = self.plan(history, [terminal("t1", "20@b")])
+        self.assertIsNone(action["skip"])
+
+    def test_a_second_loss_before_any_restore_is_listed_for_restore_by_name(self):
+        history = [snapshot(NOW - 2 * HOUR_MS, terminal("t1", "10@a", claude())),
+                   snapshot(NOW - HOUR_MS, terminal("t1", "20@b"))]
+        [action] = self.plan(history, [terminal("t1", "30@c")])
+        self.assertEqual((CLAUDE, True), (action["session"], action["soft"]))
+        self.assertTrue(action["skip"].startswith("lost in an earlier loss"), action["skip"])
+
+    def test_a_snapshot_that_missed_the_session_uses_another_of_the_same_process(self):
+        history = [snapshot(NOW - 2 * HOUR_MS, terminal("t1", "10@a", claude())),
+                   snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude(session=None)))]
+        [action] = self.plan(history, [terminal("t1", "20@b")])
+        self.assertEqual((CLAUDE, None), (action["session"], action["skip"]))
 
     def test_lost_background_terminal_restarts_under_its_name_with_the_thread_model(self):
-        history = [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False, name="worker"))]
-        current = [terminal("t2", None, keep=False, state="finished", lost=True, name="worker")]
-        [action] = herdr.plan(history, current, NOW)
+        labels = {**TEAM, "role": "worker"}
+        launch = ["env", "-u", "TOKEN", "codex", "--no-daemon"]
+        history = [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False, name="worker",
+                                                    labels=labels, launch=launch))]
+        [action] = self.plan(history, [lost_worker()])
         self.assertEqual(("new", "worker", None), (action["mode"], action["name"], action["skip"]))
-        self.assertEqual(["codex", "--no-daemon", "-m", "new-model", "-c", 'model_reasoning_effort="high"',
-                          "resume", CODEX], action["command"])
+        self.assertEqual(["env", "-u", "TOKEN", "codex", "--no-daemon", "-m", "new-model",
+                          "-c", 'model_reasoning_effort="high"', "resume", CODEX], action["command"])
+        self.assertEqual({"role": "worker"}, action["labels"])
 
-    def test_background_terminal_that_exited_normally_is_not_restored(self):
-        history = [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False))]
-        current = [terminal("t2", None, keep=False, state="finished", lost=False)]
-        self.assertEqual([], herdr.plan(history, current, NOW))
+    def test_background_terminal_that_was_not_lost_is_not_restored(self):
+        history = [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False, name="worker"))]
+        self.assertEqual([], self.plan(history, [lost_worker(lost=False)]))
 
     def test_unnamed_background_terminal_gets_a_name_that_is_not_an_address(self):
         history = [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False))]
-        current = [terminal("t2", None, keep=False, state="finished", lost=True)]
-        [action] = herdr.plan(history, current, NOW)
+        [action] = self.plan(history, [lost_worker(name=None)])
         self.assertEqual("restored-t2", action["name"])
+
+    def test_a_session_that_ran_again_after_the_loss_is_left_out(self):
+        """Restored once as t3 and then quit: the old terminal must not bring it back."""
+        history = [snapshot(NOW - 2 * HOUR_MS, terminal("t2", "30@a", codex(), keep=False, name="worker")),
+                   snapshot(NOW - HOUR_MS, lost_worker(),
+                            terminal("t3", "40@b", codex(process="41@b"), keep=False, name="worker"))]
+        current = [lost_worker(), terminal("t3", None, keep=False, state="finished", name="worker")]
+        self.assertEqual([], self.plan(history, current))
 
     def test_skips(self):
         """Each reason a found loss is listed but not resumed."""
-        lost_codex = [terminal("t2", None, keep=False, state="finished", lost=True, name="worker")]
+        pane_loss = [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude()))]
+        worker_loss = [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False, name="worker"))]
         cases = {
-            "already running in t9": (
-                [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude()))],
-                [terminal("t1", "20@b"), terminal("t9", "90@b", claude())]),
+            "already running in t9": (pane_loss, [terminal("t1", "20@b")], {CLAUDE: "t9"}),
             "worker already runs in t8": (
-                [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False, name="worker"))],
-                lost_codex + [terminal("t8", "80@b", None, keep=False, name="worker")]),
+                worker_loss, [lost_worker(), terminal("t8", "80@b", keep=False, name="worker")], {}),
+            "herdr has not restarted this pane yet": (pane_loss, [terminal("t1", None)], {}),
             "lost more than a day ago": (
-                [snapshot(NOW - 25 * HOUR_MS, terminal("t1", "10@a", claude()))],
-                [terminal("t1", "20@b")]),
+                [snapshot(NOW - 25 * HOUR_MS, terminal("t1", "10@a", claude()))], [terminal("t1", "20@b")], {}),
             "session unknown": (
                 [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude(session=None)))],
-                [terminal("t1", "20@b")]),
+                [terminal("t1", "20@b")], {}),
+            "unsupported option --print": (
+                [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude(CLAUDE, "11@a", "--print")))],
+                [terminal("t1", "20@b")], {}),
+            "the same session is planned for t1": (
+                [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", codex(process="11@a")),
+                          terminal("t2", "30@a", codex(), keep=False, name="worker"))],
+                [terminal("t1", "20@b"), lost_worker()], {}),
         }
-        for reason, (history, current) in cases.items():
+        for reason, (history, current, running) in cases.items():
             with self.subTest(reason):
-                [action] = [a for a in herdr.plan(history, current, NOW) if a["address"] in ("t1", "t2")]
-                self.assertTrue(action["skip"].startswith(reason), action["skip"])
+                skips = [a["skip"] for a in self.plan(history, current, running) if a["skip"]]
+                self.assertEqual(1, len(skips), skips)
+                self.assertTrue(skips[0].startswith(reason), skips[0])
 
 
 class ResumeCommandTests(unittest.TestCase):
-    """Each client keeps known flags, replaces session selection, and reports the rest."""
+    """Each client keeps every option verbatim and replaces only the session and first prompt."""
 
     def test_commands(self):
+        restricted = ["--disallowedTools", "Bash(git push:*)", "Edit", "--strict-mcp-config",
+                      "--mcp-config", "a.json", "b.json", "--effort", "high"]
         cases = [
-            ({"client": "claude", "session": CLAUDE,
-              "argv": ["claude", "--model", "opus", "--resume", "old", "fix the bug", "--continue"]},
-             ["claude", "--model", "opus", "--resume", CLAUDE], ["fix the bug"]),
-            ({"client": "cursor", "session": CLAUDE,
-              "argv": ["/bin/agent", "--disable-sigusr1", "/opt/cursor-agent/index.js", "--force",
-                       f"--resume={CODEX}", "--api-key", "secret"]},
-             ["agent", "--force", f"--resume={CLAUDE}"], ["--api-key", "secret"]),
-            ({"client": "agy", "session": CLAUDE,
-              "argv": ["agy", "--dangerously-skip-permissions", "--conversation", "old"]},
-             ["agy", "--dangerously-skip-permissions", "--conversation", CLAUDE], []),
-            ({"client": "codex", "session": CODEX,
-              "argv": ["node", "/opt/bin/codex", "--dangerously-bypass-approvals-and-sandbox", "-m", "m1",
-                       "resume", "--last"]},
-             ["codex", "--dangerously-bypass-approvals-and-sandbox", "-m", "m1", "resume", CODEX], []),
+            ("claude", ["claude", "--model", "opus", "--resume", "old", "fix the bug", "--continue"],
+             ["claude", "--model", "opus", "--resume", CLAUDE], 3),
+            ("claude", ["claude", *restricted, "--resume", "old"],
+             ["claude", *restricted, "--resume", CLAUDE], 0),
+            ("cursor", ["/bin/agent", "--disable-sigusr1", "/opt/cursor-agent/index.js", "--force",
+                        "--sandbox", "enabled", "--mode", "plan", "--api-key", "secret", f"--resume={CODEX}"],
+             ["agent", "--force", "--sandbox", "enabled", "--mode", "plan", "--api-key", "secret",
+              f"--resume={CLAUDE}"], 0),
+            ("agy", ["agy", "--dangerously-skip-permissions", "--sandbox", "-mode", "plan", "--conversation", "old"],
+             ["agy", "--dangerously-skip-permissions", "--sandbox", "-mode", "plan", "--conversation", CLAUDE], 0),
+            ("codex", ["node", "/opt/bin/codex", "--dangerously-bypass-approvals-and-sandbox", "--model=m1",
+                       "-c", 'model_reasoning_effort="low"', "-s", "read-only", "resume", "--last"],
+             ["codex", "--dangerously-bypass-approvals-and-sandbox", "-s", "read-only", "-m", "new-model",
+              "-c", 'model_reasoning_effort="high"', "resume", CODEX], 0),
         ]
-        for agent, command, dropped in cases:
-            with self.subTest(agent["client"]):
-                self.assertEqual((command, dropped), herdr.resume_command(agent, {}))
+        threads = {CODEX: ("new-model", "high")}
+        for client, argv, command, prompt_words in cases:
+            with self.subTest(argv):
+                session = CODEX if client == "codex" else CLAUDE
+                self.assertEqual((command, prompt_words), herdr.resume_command(client, argv, session, threads))
 
-    def test_unknown_session_has_no_command(self):
-        self.assertEqual((None, []), herdr.resume_command(claude(session=None), {}))
+    def test_commands_restore_cannot_rebuild_are_refused(self):
+        cases = [
+            ("claude", ["claude", "--print", "hello there"]),
+            ("codex", ["codex", "exec", "fix the bug"]),
+            ("agy", ["agy", "hello"]),
+            ("cursor", ["agent", "--model"]),
+        ]
+        for client, argv in cases:
+            with self.subTest(argv), self.assertRaises(herdr.Unsupported):
+                herdr.resume_command(client, argv, CLAUDE, {})
+
+    def test_display_hides_secret_values(self):
+        shown = herdr.display(["agent", "--api-key", "sk-1", "-H", "X-Auth: sk-2", "--header=sk-3",
+                               "-c", "provider.api_key=sk-4", "--model", "fast"])
+        self.assertNotIn("sk-", shown)
+        self.assertIn("--model fast", shown)
+
+
+class ReadinessTests(unittest.TestCase):
+    """restore messages an agent only once it waits for input."""
+
+    def test_readiness(self):
+        claude_input = "history\n────\n❯ \n────\n  ~/work │ model"
+        cursor_input = "history\n  → Add a follow-up\n  model"
+        cases = [
+            ("shell", "claude", None, "% ", "% ", False, "wait"),
+            ("resume menu", "claude", None, "❯ 1. Resume from summary\n  2. Resume full session as-is", "", True, "menu"),
+            ("idle", "codex", "idle", "anything", "", True, "ready"),
+            ("dialog", "codex", "blocked", "› 1. Yes", "› 1. Yes", True, "wait"),
+            ("silent at input", "cursor", None, cursor_input, cursor_input, True, "ready"),
+            ("silent, still drawing", "cursor", None, cursor_input, "", True, "wait"),
+            ("silent at input line", "claude", None, claude_input, claude_input, True, "ready"),
+            ("silent menu", "claude", None, "Trust this folder?\n❯ 1. Yes\n  2. No", "Trust this folder?\n❯ 1. Yes\n  2. No",
+             True, "wait"),
+        ]
+        for label, client, status, screen, previous, running, step in cases:
+            with self.subTest(label):
+                self.assertEqual(step, herdr.readiness(client, status, screen, previous, running))
+
+    def test_restore_types_only_into_a_shell_at_its_prompt(self):
+        processes = {10: {"start": "a"}}
+        action = {"root": "10@a"}
+        cases = [
+            ({"state": "live", "pid": 10, "foreground": {"pid": 10, "name": "zsh"}}, None),
+            ({"state": "live", "pid": 10, "foreground": {"pid": 12, "name": "vim"}}, "it runs vim"),
+            ({"state": "live", "pid": 11, "foreground": {"pid": 11}}, "its shell changed"),
+            (None, "the pane is gone"),
+        ]
+        for detail, problem in cases:
+            with self.subTest(problem):
+                found = herdr.pane_problem(action, detail, processes)
+                self.assertTrue(found.startswith(problem) if problem else found is None, found)
 
 
 class SnapshotTests(unittest.TestCase):
@@ -168,6 +263,14 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(2, len(herdr.load_history()))
         self.assertIsNone(herdr.load_history()[-1]["terminals"][0]["agent"])
 
+    def test_an_unreadable_snapshot_is_skipped_and_kept(self):
+        herdr.record_snapshot([terminal("t1", "10@a", claude())], 1)
+        (herdr.SNAPSHOTS / "000000001.json").write_text("{")
+        with patch("sys.stderr"):
+            herdr.record_snapshot([terminal("t1", "10@a", claude())], 2)
+            self.assertEqual(1, len(herdr.load_history()))
+        self.assertEqual(["000000001.json", "000000002.json"], sorted(p.name for p in herdr.SNAPSHOTS.iterdir()))
+
     def test_oldest_files_are_pruned(self):
         with patch.object(herdr, "KEEP_SNAPSHOTS", 2):
             for root in ("1@a", "2@a", "3@a"):
@@ -179,13 +282,12 @@ class SnapshotTests(unittest.TestCase):
 class MessageTests(unittest.TestCase):
     """Agents in Chorus rejoin; others are nudged only if they were working."""
 
-    def action(self, chorus=None, working=False):
+    def action(self, handle=None, working=False):
         return {"mode": "pane", "terminal": "t1", "name": None, "address": "t1", "seen_ms": NOW,
-                "chorus": chorus or {}, "was_working": working}
+                "handle": handle, "swarm": "team" if handle else None, "was_working": working}
 
     def test_messages(self):
-        joined = herdr.rejoin_message(self.action({"chorus.handle": "lead", "chorus.swarm": "team"}))
-        self.assertIn("Rejoin Chorus in swarm team as lead", joined)
+        self.assertIn("Rejoin Chorus in swarm team as lead", herdr.rejoin_message(self.action("lead")))
         self.assertIn("resume that work", herdr.rejoin_message(self.action(working=True)))
         self.assertIsNone(herdr.rejoin_message(self.action()))
 

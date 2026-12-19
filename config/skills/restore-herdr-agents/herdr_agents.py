@@ -9,13 +9,15 @@ LaunchAgent), shows what was lost and how to resume it (`plan`), and resumes it
 in place (`restore`).
 
 Supported clients: Claude Code (`claude`), Codex (`codex`), Cursor (`agent`),
-and Antigravity (`agy`). Standard library only, and Python 3.9 compatible,
-because the LaunchAgent runs the system interpreter.
+and Antigravity (`agy`). macOS only. Standard library only, and Python 3.9
+compatible, because the LaunchAgent runs the system interpreter.
 """
 
 from __future__ import annotations
 
 import argparse
+import ctypes
+import ctypes.util
 import fcntl
 import glob
 import json
@@ -24,6 +26,7 @@ import plistlib
 import re
 import shlex
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
@@ -33,20 +36,27 @@ from pathlib import Path
 HOME = Path.home()
 STATE = HOME / ".local/state/herdr-agents"
 SNAPSHOTS = STATE / "snapshots"
+# The LaunchAgent's stderr. Each snapshot run empties it first, so it holds the
+# errors of the latest run only.
+JOB_LOG = STATE / "snapshot.log"
 JOB_LABEL = "local.herdr-agent-snapshot"
 SNAPSHOT_INTERVAL_S = 120
 # Snapshots are rewritten in place while only statuses change, so 500 files
 # cover many days of agent starts, stops and moves.
 KEEP_SNAPSHOTS = 500
-# A loss older than this is listed but not restored: someone has probably
-# decided about that terminal already.
+SNAPSHOT_NAME = re.compile(r"^\d{9}\.json$")
+# A loss older than this is listed but restored only when named: someone has
+# probably decided about that terminal already.
 RECENT_LOSS_S = 24 * 3600
-READY_TIMEOUT_S = 120
+READY_TIMEOUT_S = 180
 REJOIN_TIMEOUT_S = 300
 POLL_S = 3
 # Fields that change on every turn: a change in these alone updates the newest
 # snapshot instead of adding a file.
 VOLATILE = ("status",)
+# Why herdr-core ends a program nobody asked it to end (its terminals.rs).
+# `exited` and `killed` are final, so those terminals stay as they are.
+LOSS_REASONS = ("holder_lost", "stopped_by_restart", "server_stop", "host_shutdown")
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # Paths each client holds open while a session runs, from `lsof`.
 OPEN_SESSION = {
@@ -54,49 +64,95 @@ OPEN_SESSION = {
     "cursor": re.compile(r"/\.cursor/chats/[^/]+/(" + UUID + r")/store\.db$"),
     "agy": re.compile(r"/antigravity-cli/conversations/(" + UUID + r")\.db$"),
 }
-# How to rebuild each client's command line for one session. `bool` and
-# `value` list the flags kept from the original command; every other token is
-# dropped and reported, because it may be an initial prompt or a flag whose
-# value is unknown. `session` flags select a session and are replaced.
+# Option names whose values plan and restore never print.
+SECRET = re.compile(r"key|token|secret|passw|auth|header|cookie", re.I)
+SECRET_SHORT = ("-H",)
+# The input line each client shows when it waits for a message, for clients
+# that do not report a status to herdr. A numbered line is a menu, not input.
+PROMPT_LINE = {
+    "claude": re.compile(r"^\s*❯(?!\s*\d+\.)"),
+    "codex": re.compile(r"^\s*›(?!\s*\d+\.)"),
+    "cursor": re.compile(r"→ Add a follow-up"),
+}
+# Claude Code asks whether to resume a long session from a summary; option 2.
+RESUME_MENU = "Resume full session as-is"
+SUCCESS = ("resumed", "resumed, rejoined Chorus", "resumed and told to resume its work")
+
+
+def options(**kinds):
+    """flag -> how it takes a value, from space-separated flag lists per kind."""
+    return {flag: kind for kind, flags in kinds.items() for flag in flags.split()}
+
+
+# How to resume each client, from its `--help`. `options` lists every flag a
+# rebuilt command may carry, by how it takes a value: a command with any other
+# flag is not rebuilt, because that flag may restrict the agent or take a
+# value. `replaced` flags select a session or belong to the first prompt; the
+# recorded session replaces them. `session_words` are subcommands that select a
+# session. With `prompt`, bare words are the first prompt, which the session
+# already holds, so they are left out.
 CLIENTS = {
     "claude": {
-        "bool": {"--dangerously-skip-permissions", "--allow-dangerously-skip-permissions",
-                 "--verbose", "--chrome", "--no-chrome", "--ide"},
-        "value": {"--model", "--permission-mode", "--settings", "--agent", "--add-dir",
-                  "--mcp-config", "--fallback-model", "--setting-sources", "--plugin-dir"},
-        "session_bool": {"-c", "--continue", "--fork-session"},
-        "session_value": {"--session-id"},
-        "session_optional": {"-r", "--resume"},
+        "names": ("claude",),
+        "options": options(
+            bool="--allow-account-switch --allow-dangerously-skip-permissions --ax-screen-reader "
+                 "--bare --brief --chrome --no-chrome --dangerously-skip-permissions "
+                 "--disable-slash-commands --exclude-dynamic-system-prompt-sections "
+                 "--forward-subagent-text --ide --restricted --safe-mode --strict-mcp-config "
+                 "--verbose -c --continue --fork-session",
+            value="--agent --agents --append-system-prompt --autocompact --debug-file --effort "
+                  "--fallback-model --max-budget-usd --model -n --name --permission-mode "
+                  "--plugin-dir --plugin-url --remote-control-session-name-prefix "
+                  "--setting-sources --settings --system-prompt --system-prompt-snapshot --session-id",
+            optional="-d --debug --prompt-suggestions --remote-control -r --resume --from-pr --teleport",
+            variadic="--add-dir --allowedTools --allowed-tools --disallowedTools --disallowed-tools "
+                     "--betas --mcp-config --tools"),
+        "replaced": set("-c --continue --fork-session --session-id -r --resume --from-pr --teleport".split()),
         "session_words": set(),
+        "prompt": True,
+        "resume": ["--resume", "{}"],
     },
     "codex": {
-        "bool": {"--dangerously-bypass-approvals-and-sandbox", "--yolo", "--full-auto",
-                 "--no-daemon", "--search", "--oss"},
-        "value": {"-m", "--model", "-c", "--config", "-p", "--profile", "-s", "--sandbox",
-                  "-a", "--ask-for-approval", "-C", "--cd", "--add-dir"},
-        "session_bool": {"--last", "--all"},
-        "session_value": set(),
-        "session_optional": set(),
+        "names": ("codex",),
+        "options": options(
+            bool="--strict-config --oss --approve-for-me --dangerously-bypass-approvals-and-sandbox "
+                 "--dangerously-bypass-hook-trust --search --no-alt-screen --no-daemon "
+                 "--last --all --include-non-interactive",
+            value="-c --config --enable --disable --remote --remote-auth-token-env --env -m --model "
+                  "--local-provider -p --profile -s --sandbox -C --cd --add-dir -a --ask-for-approval",
+            variadic="-i --image"),
+        "replaced": set("--last --all --include-non-interactive -i --image".split()),
         "session_words": {"resume", "fork"},
+        "prompt": True,
+        "resume": ["resume", "{}"],
     },
     "cursor": {
-        "bool": {"--force", "-f"},
-        "value": {"--model", "--workspace"},
-        "session_bool": {"--continue"},
-        "session_value": set(),
-        "session_optional": {"--resume"},
-        "session_words": {"resume"},
+        "names": ("agent", "cursor-agent"),
+        "options": options(
+            bool="-f --force --yolo --auto-review --approve-mcps --trust --plan --continue",
+            value="--api-key --api-key-file -H --header -e --endpoint --mode --model --sandbox "
+                  "--workspace --add-dir --plugin-dir",
+            optional="--resume"),
+        "replaced": {"--continue", "--resume"},
+        "session_words": {"resume", "ls"},
+        "prompt": True,
+        "resume": ["--resume={}"],
     },
     "agy": {
-        "bool": {"--dangerously-skip-permissions"},
-        "value": {"--model"},
-        "session_bool": {"-c", "--continue"},
-        "session_value": {"-r", "--resume", "--conversation"},
-        "session_optional": set(),
+        "names": ("agy",),
+        # Go flags: one or two dashes, and a bool never takes the next word.
+        "single_dash_long": True,
+        "options": options(
+            bool="--dangerously-skip-permissions --no-server --remote-control --sandbox --server "
+                 "-c --continue",
+            value="--add-dir --agent --effort --log-file --mode --model --project --settings "
+                  "-r --resume --conversation -i --prompt-interactive"),
+        "replaced": set("-c --continue -r --resume --conversation -i --prompt-interactive".split()),
         "session_words": set(),
+        "prompt": False,
+        "resume": ["--conversation", "{}"],
     },
 }
-CHORUS_LABELS = ("chorus.handle", "chorus.swarm")
 
 
 def main(argv=None):
@@ -106,26 +162,31 @@ def main(argv=None):
     commands.add_parser("snapshot", help="Record live terminals and their agent sessions.")
     commands.add_parser("plan", help="Show the sessions herdr lost and how each resumes.")
     restore_parser = commands.add_parser("restore", help="Resume what plan shows, and tell agents to rejoin Chorus.")
-    restore_parser.add_argument("terminals", nargs="*", help="Only these terminal addresses.")
+    restore_parser.add_argument("terminals", nargs="*",
+                                help="Only these terminal addresses; a named terminal is restored "
+                                     "even when plan lists a skip that naming overrides.")
     commands.add_parser("launch-agent", help="Print the LaunchAgent plist that runs snapshot.")
     args = parser.parse_args(argv)
     if args.command == "launch-agent":
+        STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
         sys.stdout.buffer.write(agent_plist())
         return 0
     if args.command == "snapshot":
         return snapshot_command()
     history = load_history()
     try:
-        actions = plan(history, current_terminals(), now_ms())
+        terminals, processes = observe()
     except HerdrUnavailable as error:
         print(f"herdr is unavailable: {error}", file=sys.stderr)
         return 2
+    actions = plan(history, terminals, running_sessions(terminals, processes), now_ms())
     if args.command == "plan":
         print_plan(history, actions)
         return 0
-    chosen = [a for a in actions if a["command"] and not a["skip"]
-              and (not args.terminals or a["address"] in args.terminals)]
-    for address in sorted(set(args.terminals) - {a["address"] for a in chosen}):
+    named = set(args.terminals)
+    chosen = [a for a in actions if a["command"] and (not named or a["address"] in named)
+              and (not a["skip"] or (a["soft"] and a["address"] in named))]
+    for address in sorted(named - {a["address"] for a in chosen}):
         found = [a["skip"] for a in actions if a["address"] == address]
         print(f"{address}: not restored: {found[0] if found else 'plan has no lost agent there'}")
     return restore(chosen)
@@ -137,12 +198,14 @@ def main(argv=None):
 def snapshot_command():
     """Write the current state unless herdr is unreachable; one writer at a time."""
     SNAPSHOTS.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if JOB_LOG.exists():
+        os.truncate(JOB_LOG, 0)
     with open(STATE / ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            terminals = current_terminals()
+            terminals, _ = observe()
         except HerdrUnavailable as error:
-            print(f"herdr is unavailable, nothing recorded: {error}", file=sys.stderr)
+            print(f"{clock(now_ms())} herdr is unavailable, nothing recorded: {error}", file=sys.stderr)
             return 0
         record_snapshot(terminals, now_ms())
     return 0
@@ -150,8 +213,8 @@ def snapshot_command():
 
 def record_snapshot(terminals, taken_ms):
     """Update the newest snapshot when only statuses changed; else add a file."""
-    files = sorted(SNAPSHOTS.glob("*.json"))
-    newest = json.loads(files[-1].read_text()) if files else None
+    files = snapshot_files()
+    newest = read_snapshot(files[-1]) if files else None
     if newest and stable(newest["terminals"]) == stable(terminals):
         newest.update(terminals=terminals, seen_ms=taken_ms)
         write_atomic(files[-1], newest)
@@ -172,54 +235,91 @@ def stable(terminals):
 
 
 def write_atomic(path, data):
-    """Readers never see a half-written snapshot."""
+    """Replace a snapshot so that a power loss leaves the old or the new file, whole."""
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, sort_keys=True))
+    with open(temporary, "w") as handle:
+        json.dump(data, handle, sort_keys=True)
+        handle.flush()
+        # Plain fsync on macOS leaves data in the drive's cache.
+        fcntl.fcntl(handle.fileno(), getattr(fcntl, "F_FULLFSYNC", 51))
     os.replace(temporary, path)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def snapshot_files():
+    """Snapshot paths in write order."""
+    return sorted(p for p in SNAPSHOTS.glob("*.json") if SNAPSHOT_NAME.match(p.name))
+
+
+def read_snapshot(path):
+    """One snapshot, or None with a warning when it cannot be read."""
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        print(f"Skipping unreadable snapshot {path}: {error}", file=sys.stderr)
+        return None
 
 
 def load_history():
-    """Snapshots oldest first."""
-    return [json.loads(p.read_text()) for p in sorted(SNAPSHOTS.glob("*.json"))]
+    """Readable snapshots, oldest first."""
+    return [s for s in map(read_snapshot, snapshot_files()) if s is not None]
 
 
 class HerdrUnavailable(Exception):
     """`hc` failed, so the terminal list is unknown, not empty."""
 
 
-def current_terminals():
-    """Every herdr terminal with its agent session, from hc, ps and lsof."""
+def observe():
+    """Every local herdr terminal with its agent session, and the process table read for it."""
     listing = hc_json("ls", "--all")
     processes = process_table()
     terminals = []
     for entry in listing["terminals"]:
-        detail = hc_json("get", entry["address"])
-        terminals.append(describe(detail, processes))
+        if "/" in entry["address"]:
+            continue  # On another machine: its processes are not in this table.
+        try:
+            detail = hc_json("get", entry["address"])
+        except HerdrUnavailable:
+            continue  # Removed since the listing.
+        terminals.append(describe(entry, detail, processes))
     agents = [t["agent"] for t in terminals if t["agent"]]
     find_sessions(agents)
     for agent in agents:
-        agent.pop("pid")
-    return terminals
+        agent.pop("holder")
+    return terminals, processes
 
 
-def describe(detail, processes):
-    """Reduce one `hc get` result to what a restore needs."""
+def describe(entry, detail, processes):
+    """Reduce one terminal's `hc ls` entry and `hc get` result to what a restore needs."""
     live = detail.get("state") == "live"
+    pid = detail.get("pid")
+    root = processes.get(pid) if live and pid else None
+    found = find_agent(pid, processes) if root else None
+    agent = None
+    if found:
+        holder = found["holder"]
+        agent = {"client": found["client"], "process": f"{holder}@{processes[holder]['start']}",
+                 "argv": exact_argv(found["pid"]), "session": None, "holder": holder}
     labels = detail.get("labels") or {}
-    root = processes.get(detail.get("pid")) if live else None
-    agent = find_agent(detail["pid"], processes) if root else None
     status = detail.get("status")
     return {
         "address": detail["address"],
         "name": detail.get("name"),
         "keep": bool(detail.get("keep")),
         "state": detail.get("state"),
-        "lost": detail.get("state") == "finished" and detail.get("exit_code") is None
-        and detail.get("signal") is None,
-        "where": labels.get("where"),
+        "lost": detail.get("state") == "finished" and detail.get("reason") in LOSS_REASONS,
+        "where": entry.get("where") or labels.get("where"),
         "cwd": detail.get("cwd"),
-        "root": f"{detail['pid']}@{root['start']}" if root else None,
-        "chorus": {k: labels[k] for k in CHORUS_LABELS if k in labels},
+        "root": f"{pid}@{root['start']}" if root else None,
+        "launch": detail.get("argv"),
+        "parent": detail.get("parent"),
+        "notify": detail.get("notify", True),
+        "outlive_parent": not detail.get("die_with_parent", True),
+        "labels": labels,
         "status": status.get("state") if isinstance(status, dict) else status,
         "agent": agent,
     }
@@ -238,33 +338,55 @@ def hc_json(*args):
 
 
 def process_table():
-    """pid -> parent, children, start time and argv for every process, from one ps call."""
+    """pid -> parent, children, start time and argv for every process, from one ps call.
+
+    ps joins argv with spaces, so these argvs only classify processes; the
+    command a restore runs comes from exact_argv.
+    """
     output = subprocess.run(["ps", "-axww", "-o", "pid=,ppid=,lstart=,args="],
                             stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                            env={**os.environ, "LC_ALL": "C"}, check=True).stdout
+                            env={**os.environ, "LC_ALL": "C"}, check=True, timeout=20).stdout
     table = {}
     for line in output.splitlines():
         fields = line.split(None, 7)
         if len(fields) < 8:
             continue
         table[int(fields[0])] = {"ppid": int(fields[1]), "start": " ".join(fields[2:7]),
-                                 "argv": split_args(fields[7]), "children": []}
+                                 "argv": fields[7].split(), "children": []}
     for pid, process in sorted(table.items()):
         if process["ppid"] in table:
             table[process["ppid"]]["children"].append(pid)
     return table
 
 
-def split_args(text):
-    """ps joins argv with spaces; quoting is lost, so fall back to plain words."""
-    try:
-        return shlex.split(text)
-    except ValueError:
-        return text.split()
+_LIBC = None
+
+
+def exact_argv(pid):
+    """A process's argv as it was passed, from the macOS kernel; None if unreadable."""
+    global _LIBC
+    if _LIBC is None:
+        _LIBC = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+        _LIBC.sysctl.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p,
+                                 ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
+    name = (ctypes.c_int * 3)(1, 49, pid)  # CTL_KERN, KERN_PROCARGS2
+    size = ctypes.c_size_t(0)
+    if _LIBC.sysctl(name, 3, None, ctypes.byref(size), None, 0) != 0:
+        return None
+    buffer = ctypes.create_string_buffer(size.value)
+    if _LIBC.sysctl(name, 3, ctypes.cast(buffer, ctypes.c_void_p), ctypes.byref(size), None, 0) != 0:
+        return None
+    data = buffer.raw[:size.value]
+    # argc, the executable path, NUL padding, then argc NUL-terminated words.
+    argc = struct.unpack("i", data[:4])[0]
+    words = data[4:].split(b"\0", 1)[-1].lstrip(b"\0").split(b"\0")
+    if argc < 1 or len(words) < argc:
+        return None
+    return [w.decode("utf-8", "surrogateescape") for w in words[:argc]]
 
 
 def find_agent(root_pid, processes):
-    """The agent process closest to the terminal's root process, if any."""
+    """The agent process closest to the terminal's root process, and its session holder."""
     queue = [root_pid]
     while queue:
         pid = queue.pop(0)
@@ -273,17 +395,26 @@ def find_agent(root_pid, processes):
             continue
         client = classify(process["argv"])
         if client:
-            # A wrapper (node, npm) keeps the typed flags; the client process
-            # under it holds the session files.
-            holder = pid
-            while True:
-                same = [c for c in processes[holder]["children"] if classify(processes[c]["argv"]) == client]
-                if len(same) != 1:
-                    break
-                holder = same[0]
-            return {"client": client, "pid": holder, "argv": process["argv"], "session": None}
+            return {"client": client, "pid": pid, "holder": session_holder(pid, client, processes)}
         queue.extend(process["children"])
     return None
+
+
+def session_holder(pid, client, processes):
+    """Follow a launcher (node, npm) down to the client process that holds the session.
+
+    A launcher's child runs the same arguments; an agent the client itself
+    started, such as `codex exec` run as a tool, runs others.
+    """
+    holder = pid
+    while True:
+        args = user_args(client, processes[holder]["argv"])
+        same = [c for c in processes[holder]["children"]
+                if classify(processes[c]["argv"]) == client
+                and user_args(client, processes[c]["argv"]) == args]
+        if len(same) != 1:
+            return holder
+        holder = same[0]
 
 
 def classify(argv):
@@ -293,25 +424,40 @@ def classify(argv):
     base = os.path.basename(argv[0])
     if base in ("node", "bun") and len(argv) > 1:
         return classify(argv[1:])
-    if base == "claude":
-        return "claude"
-    if base == "codex":
-        return "codex"
     if base == "cursor-agent" or (base == "agent" and any("cursor-agent" in a for a in argv[1:4])):
         return "cursor"
-    if base == "agy":
-        return "agy"
-    return None
+    return next((client for client in ("claude", "codex", "agy") if base == client), None)
+
+
+def running_sessions(terminals, processes):
+    """Session -> where it runs now: a terminal address, or a process outside herdr."""
+    running = {t["agent"]["session"]: t["address"] for t in terminals
+               if t["state"] == "live" and t["agent"] and t["agent"]["session"]}
+    known = {int(t["agent"]["process"].split("@")[0]) for t in terminals if t["agent"]}
+    others = []
+    for pid, process in processes.items():
+        client = classify(process["argv"])
+        parent = processes.get(process["ppid"])
+        if not client or (parent and classify(parent["argv"]) == client):
+            continue
+        holder = session_holder(pid, client, processes)
+        if holder not in known:
+            others.append({"client": client, "holder": holder, "session": None})
+    find_sessions(others)
+    for agent in others:
+        if agent["session"]:
+            running.setdefault(agent["session"], f"process {agent['holder']}")
+    return running
 
 
 def find_sessions(agents):
     """Fill each agent's session ID from its client's own records."""
-    open_files = lsof_paths([a["pid"] for a in agents if a["client"] in OPEN_SESSION])
+    open_files = lsof_paths([a["holder"] for a in agents if a["client"] in OPEN_SESSION])
     for agent in agents:
         if agent["client"] == "claude":
-            agent["session"] = claude_session(agent["pid"])
+            agent["session"] = claude_session(agent["holder"])
             continue
-        for path in open_files.get(agent["pid"], []):
+        for path in open_files.get(agent["holder"], []):
             match = OPEN_SESSION[agent["client"]].search(path)
             if match:
                 agent["session"] = match.group(1)
@@ -327,11 +473,18 @@ def claude_session(pid):
 
 
 def lsof_paths(pids):
-    """pid -> open file paths, from one lsof call."""
+    """pid -> open file paths, from one lsof call; empty when lsof cannot answer."""
     if not pids:
         return {}
-    output = subprocess.run(["lsof", "-n", "-P", "-Fpn", "-p", ",".join(map(str, pids))],
-                            stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout
+    try:
+        # lsof exits 1 when one of the processes has gone; the rest still count.
+        output = subprocess.run(["lsof", "-n", "-P", "-Fpn", "-p", ",".join(map(str, pids))],
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"lsof failed, so Codex, Cursor and Antigravity sessions are unknown this time: {error}",
+              file=sys.stderr)
+        return {}
     paths, pid = {}, None
     for line in output.splitlines():
         if line.startswith("p"):
@@ -344,114 +497,197 @@ def lsof_paths(pids):
 # --------------------------------------------------------------------- plan
 
 
-def plan(history, current, now):
-    """One action per terminal whose agent herdr lost.
+def plan(history, terminals, running, now):
+    """One action per terminal whose agent herdr lost, with the reason when it is skipped.
 
-    A kept pane is lost when the newest record of its previous root process
-    shows an agent, and its current root has never run one. A
-    background terminal is lost when herdr ended it without an exit code or a
-    signal. A session that already runs elsewhere, or a lost background
-    terminal whose name is in use, is skipped.
+    A kept pane lost its agent when the newest record of an earlier root
+    process shows one, and no root since then has run one. A background
+    terminal lost its agent when herdr ended it for one of LOSS_REASONS while
+    an agent ran in it. A loss whose session ran again later, anywhere, was
+    already resumed or moved, and is left out.
     """
-    running = {t["agent"]["session"]: t["address"] for t in current
-               if t["state"] == "live" and t["agent"] and t["agent"]["session"]}
-    names = {t["name"]: t["address"] for t in current if t["state"] == "live" and t["name"]}
+    names = {t["name"]: t["address"] for t in terminals if t["state"] == "live" and t["name"]}
     actions = []
-    for terminal in current:
-        address = terminal["address"]
-        if terminal["state"] == "live" and terminal["keep"] and terminal["root"] and not terminal["agent"]:
-            if any(t["root"] == terminal["root"] and t["agent"] for _, t in records(history, address)):
-                continue
-            before = last_record(history, address, lambda t: t["root"] != terminal["root"])
-            mode = "pane"
-        elif terminal["lost"] and not terminal["keep"]:
-            before = last_record(history, address, lambda t: t["state"] == "live")
-            mode = "new"
+    for terminal in terminals:
+        found = lost_agent(history, terminal)
+        if found and not ran_later(history, found[0], found[3]):
+            actions.append(action(terminal, *found, running, names, now))
+    planned = {}
+    for a in sorted(actions, key=lambda a: -a["index"]):
+        if a["skip"] or not a["session"]:
+            continue
+        if a["session"] in planned:
+            a["skip"], a["soft"] = f"the same session is planned for {planned[a['session']]}", False
         else:
-            continue
-        if not before or not before[1]["agent"]:
-            continue
-        seen_ms, record = before
-        agent = record["agent"]
-        command, dropped = resume_command(agent, codex_threads())
-        skip = None
-        if agent["session"] in running:
-            skip = f"already running in {running[agent['session']]}"
-        elif mode == "new" and terminal["name"] in names:
-            skip = f"{terminal['name']} already runs in {names[terminal['name']]}"
-        elif now - seen_ms > RECENT_LOSS_S * 1000:
-            skip = "lost more than a day ago; resume it by hand if it is still wanted"
-        elif not command:
-            skip = "session unknown; see the skill's fallback"
-        actions.append({
-            "address": address, "mode": mode,
-            "name": terminal["name"] or record["name"] or f"restored-{address}",
-            "where": record["where"], "cwd": record["cwd"] or terminal["cwd"],
-            "client": agent["client"], "session": agent["session"], "chorus": record["chorus"],
-            "was_working": record.get("status") == "working", "seen_ms": seen_ms,
-            "command": command, "dropped": dropped, "skip": skip,
-        })
+            planned[a["session"]] = a["address"]
     return actions
 
 
-def records(history, address):
-    """(seen_ms, record) for one address, newest first."""
-    for snapshot in reversed(history):
-        for terminal in snapshot["terminals"]:
-            if terminal["address"] == address:
-                yield snapshot["seen_ms"], terminal
+def lost_agent(history, terminal):
+    """(snapshot index, seen_ms, record, agent, after an earlier loss) for this terminal, or None."""
+    records = [(i, s["seen_ms"], t) for i, s in enumerate(history) for t in s["terminals"]
+               if t["address"] == terminal["address"]]
+    records.reverse()
+    if terminal["keep"] and terminal["state"] == "live":
+        current = terminal["root"]
+        if terminal["agent"] or (current and any(t["root"] == current and t["agent"] for _, _, t in records)):
+            return None
+        earlier, seen_roots = False, set()
+        for i, seen, record in records:
+            root = record["root"]
+            # A record without a root was taken while herdr restarted the pane.
+            if root is None or root == current or root in seen_roots:
+                continue
+            seen_roots.add(root)
+            same_root = [r for r in records if r[2]["root"] == root]
+            if record["agent"]:
+                return i, seen, record, complete(record["agent"], same_root), earlier
+            if any(r[2]["agent"] for r in same_root):
+                return None  # Its agent ended before the shell did.
+            earlier = True  # A shell herdr restarted after an earlier loss, never used.
+        return None
+    if not terminal["keep"] and terminal["state"] == "finished" and terminal["lost"]:
+        live = [r for r in records if r[2]["state"] == "live" and r[2]["root"]]
+        if live and live[0][2]["agent"]:
+            i, seen, record = live[0]
+            same_root = [r for r in live if r[2]["root"] == record["root"]]
+            return i, seen, record, complete(record["agent"], same_root), False
+    return None
 
 
-def last_record(history, address, condition):
-    """The newest record of an address that meets a condition."""
-    return next(((seen, t) for seen, t in records(history, address) if condition(t)), None)
+def complete(agent, records):
+    """Fill a session or command line one snapshot missed from other records of the same process."""
+    agent = dict(agent)
+    for _, _, record in records:
+        other = record["agent"]
+        if other and other["process"] == agent["process"]:
+            for key in ("session", "argv"):
+                if agent.get(key) is None and other.get(key) is not None:
+                    agent[key] = other[key]
+    return agent
 
 
-def resume_command(agent, threads):
-    """The argv that resumes this agent's session, and the tokens left out."""
-    if not agent["session"]:
-        return None, []
-    spec = CLIENTS[agent["client"]]
-    kept, dropped = [], []
-    tokens = user_args(agent["client"], agent["argv"])
-    i = 0
-    while i < len(tokens):
-        token = tokens[i]
-        flag, _, inline = token.partition("=")
-        has_value = "=" in token
-        following = tokens[i + 1] if i + 1 < len(tokens) else None
-        if flag in spec["bool"] and not has_value:
-            kept.append(token)
-        elif flag in spec["value"]:
-            kept.append(token)
-            if not has_value and following is not None:
-                kept.append(following)
-                i += 1
-        elif flag in spec["session_value"]:
-            i += 0 if has_value or following is None else 1
-        elif flag in spec["session_optional"] or token in spec["session_words"]:
-            # An optional session ID or search term may follow; the
-            # recorded session replaces it.
-            if not has_value and following is not None and not following.startswith("-"):
-                i += 1
-        elif flag not in spec["session_bool"]:
-            dropped.append(token)
-        i += 1
-    if agent["client"] == "codex" and agent["session"] in threads:
-        model, effort = threads[agent["session"]]
-        kept = without_model(kept)
-        kept += ["-m", model] + (["-c", f'model_reasoning_effort="{effort}"'] if effort else [])
-    session = agent["session"]
+def ran_later(history, index, agent):
+    """Whether another process ran this session after the snapshot that last saw it here."""
+    return bool(agent["session"]) and any(
+        t["agent"] and t["agent"]["session"] == agent["session"] and t["agent"]["process"] != agent["process"]
+        for snapshot in history[index + 1:] for t in snapshot["terminals"])
+
+
+def action(terminal, index, seen_ms, record, agent, earlier, running, names, now):
+    """What restore would do for one lost agent, and why it would not."""
+    mode = "pane" if terminal["keep"] else "new"
+    name = terminal["name"] or record["name"] or f"restored-{terminal['address']}"
+    command, prompt_words, unsupported = None, 0, None
+    if agent["session"] and agent["argv"]:
+        try:
+            command, prompt_words = resume_command(agent["client"], agent["argv"], agent["session"],
+                                                   codex_threads())
+        except Unsupported as error:
+            unsupported = str(error)
+    if command and mode == "new":
+        command = env_prefix(record.get("launch"), agent["client"]) + command
+    skip, soft = None, False
+    if mode == "pane" and not terminal["root"]:
+        skip = "herdr has not restarted this pane yet; run plan again in a minute"
+    elif agent["session"] in running:
+        skip = f"already running in {running[agent['session']]}"
+    elif mode == "new" and name in names:
+        skip = f"{name} already runs in {names[name]}"
+    elif not agent["session"]:
+        skip = "session unknown; see the skill's fallback"
+    elif not agent["argv"]:
+        skip = "its command line is unknown; resume it by hand"
+    elif unsupported:
+        skip = f"{unsupported}; resume it by hand"
+    elif now - seen_ms > RECENT_LOSS_S * 1000:
+        skip, soft = "lost more than a day ago", True
+    elif earlier:
+        skip, soft = "lost in an earlier loss and not resumed since", True
+    labels = record.get("labels") or {}
     return {
-        "claude": ["claude", *kept, "--resume", session],
-        "codex": ["codex", *kept, "resume", session],
-        "cursor": ["agent", *kept, f"--resume={session}"],
-        "agy": ["agy", *kept, "--conversation", session],
-    }[agent["client"]], dropped
+        "address": terminal["address"], "mode": mode, "name": name, "index": index,
+        "root": terminal["root"], "where": record.get("where"), "cwd": record["cwd"] or terminal["cwd"],
+        "parent": record.get("parent"), "notify": record.get("notify", True),
+        "outlive_parent": record.get("outlive_parent", False),
+        "labels": {k: v for k, v in labels.items() if not k.startswith("chorus.") and k != "where"},
+        "handle": labels.get("chorus.handle"), "swarm": labels.get("chorus.swarm"),
+        "client": agent["client"], "session": agent["session"],
+        "was_working": record.get("status") == "working", "seen_ms": seen_ms,
+        "command": command, "prompt_words": prompt_words, "skip": skip, "soft": soft,
+    }
+
+
+class Unsupported(Exception):
+    """A command line that restore cannot rebuild safely; the message says why."""
+
+
+def resume_command(client, argv, session, threads):
+    """The argv that resumes a session with the original command's options, verbatim.
+
+    Returns (argv, words of the first prompt left out). Raises Unsupported for
+    an option the client spec does not list, or a subcommand or one-word
+    prompt, which cannot be told apart.
+    """
+    spec = CLIENTS[client]
+    args = user_args(client, argv)
+    groups, prompt_words, selecting, bare_seen = [], 0, False, False
+    i = 0
+    while i < len(args):
+        token = args[i]
+        i += 1
+        if token == "--":
+            raise Unsupported("the command uses --")
+        if not token.startswith("-") or token == "-":
+            if selecting:
+                continue  # The session ID or prompt of a session subcommand.
+            if not bare_seen and token in spec["session_words"]:
+                selecting = True
+                continue
+            if not bare_seen and not any(c.isspace() for c in token):
+                raise Unsupported(f"subcommand or one-word prompt {token[:40]!r}")
+            if not spec["prompt"]:
+                raise Unsupported(f"unexpected word {token[:40]!r}")
+            bare_seen = True
+            prompt_words += len(token.split())
+            continue
+        name, has_value, inline = token.partition("=")
+        if spec.get("single_dash_long") and not name.startswith("--") and len(name) > 2:
+            name = "-" + name
+        kind = spec["options"].get(name)
+        if kind is None or (kind == "bool" and has_value):
+            raise Unsupported(f"unsupported option {name}")
+        taken, value = [token], inline if has_value else None
+        if kind == "value" and not has_value:
+            if i >= len(args):
+                raise Unsupported(f"{name} has no value")
+            value = args[i]
+            taken.append(value)
+            i += 1
+        elif kind == "optional" and not has_value and i < len(args) and not args[i].startswith("-"):
+            value = args[i]
+            taken.append(value)
+            i += 1
+        elif kind == "variadic":
+            while i < len(args) and not args[i].startswith("-"):
+                taken.append(args[i])
+                i += 1
+        if name not in spec["replaced"]:
+            groups.append((name, value, taken))
+    if client == "codex" and session in threads:
+        # Codex resume does not restore a thread's model; its own record does.
+        model, effort = threads[session]
+        groups = [g for g in groups if g[0] not in ("-m", "--model") and not (
+            g[0] in ("-c", "--config") and (g[1] or "").startswith("model_reasoning_effort"))]
+        groups.append(("-m", model, ["-m", model]))
+        if effort:
+            groups.append(("-c", None, ["-c", f'model_reasoning_effort="{effort}"']))
+    kept = [token for _, _, taken in groups for token in taken]
+    return [spec["names"][0], *kept, *(part.format(session) for part in spec["resume"])], prompt_words
 
 
 def user_args(client, argv):
-    """The arguments the person typed, without a runtime's own launcher flags."""
+    """The arguments the person typed, without a runtime's own launcher arguments."""
     args = argv[1:]
     if os.path.basename(argv[0]) in ("node", "bun"):
         args = argv[2:]
@@ -463,32 +699,31 @@ def user_args(client, argv):
     return args
 
 
-def without_model(tokens):
-    """Drop Codex model and reasoning flags, which the thread's own values replace."""
-    out, i = [], 0
-    while i < len(tokens):
-        token = tokens[i]
-        value = tokens[i + 1] if i + 1 < len(tokens) else ""
-        if token in ("-m", "--model"):
-            i += 2
-            continue
-        if token in ("-c", "--config") and value.startswith("model_reasoning_effort"):
-            i += 2
-            continue
-        out.append(token)
-        i += 1
-    return out
+def env_prefix(launch, client):
+    """The `env ...` words a background terminal's launch command put before its agent."""
+    if not launch or os.path.basename(launch[0]) != "env":
+        return []
+    names = CLIENTS[client]["names"]
+    for i, word in enumerate(launch):
+        if os.path.basename(word) in names:
+            return launch[:i]
+    return []
 
 
 _THREADS = None
 
 
 def codex_threads():
-    """Codex thread ID -> (model, reasoning effort), read-only from its state database."""
+    """Codex thread ID -> (model, reasoning effort), read-only from its newest state database."""
     global _THREADS
     if _THREADS is None:
         _THREADS = {}
-        databases = sorted(glob.glob(str(HOME / ".codex/state_*.sqlite")))
+
+        def version(path):
+            match = re.search(r"state_(\d+)\.sqlite$", path)
+            return int(match.group(1)) if match else -1
+
+        databases = sorted(glob.glob(str(HOME / ".codex/state_*.sqlite")), key=version)
         if databases:
             try:
                 db = sqlite3.connect(f"file:{databases[-1]}?mode=ro", uri=True)
@@ -503,118 +738,200 @@ def codex_threads():
     return _THREADS
 
 
+def display(argv):
+    """The command as shell text, with the values of secret-looking options hidden."""
+    shown, hide = [], False
+    for token in argv:
+        name, has_value, _ = token.partition("=")
+        if hide:
+            shown.append("<redacted>")
+        elif has_value and SECRET.search(name):
+            shown.append(f"{name}=<redacted>")
+        else:
+            shown.append(token)
+        hide = token.startswith("-") and not has_value and bool(
+            SECRET.search(token) or token in SECRET_SHORT)
+    return shlex.join(shown)
+
+
 def print_plan(history, actions):
-    """A table a person or an agent can check before restore."""
+    """A list a person or an agent can check before restore."""
     if history:
         print(f"Newest snapshot: {clock(history[-1]['seen_ms'])} "
               f"({len(history)} kept in {SNAPSHOTS}).")
     else:
         print(f"No snapshots in {SNAPSHOTS}: install the LaunchAgent (see the skill).")
+    errors = JOB_LOG.read_text().strip().splitlines() if JOB_LOG.exists() else []
+    if errors:
+        print("The snapshot job's latest run reported:\n  " + "\n  ".join(errors[-3:]))
     if not actions:
         print("Nothing to restore: no terminal lost an agent session.")
         return
     for a in actions:
-        where = f"in {a['address']} ({a['where']})" if a["mode"] == "pane" else \
-            f"new background terminal named {a['name']} (was {a['address']})"
-        who = a["chorus"].get("chorus.handle", "-")
-        print(f"\n{a['address']}: {a['client']} {a['session'] or '(session unknown)'} "
-              f"handle={who} last seen {clock(a['seen_ms'])}")
-        print(f"  {'SKIP: ' + a['skip'] if a['skip'] else 'resume ' + where}")
+        target = f"in {a['address']} ({a['where'] or 'no tab'})" if a["mode"] == "pane" else \
+            f"in a new background terminal named {a['name']} (was {a['address']})"
+        print(f"\n{a['address']}: {a['client']} session {a['session'] or 'unknown'}, "
+              f"Chorus handle {a['handle'] or 'none'}, last seen {clock(a['seen_ms'])}")
+        if a["skip"]:
+            print(f"  SKIP{' (name it to restore it anyway)' if a['soft'] else ''}: {a['skip']}")
+        else:
+            print(f"  resume {target}")
         if a["command"]:
-            print(f"  $ {shlex.join(a['command'])}")
-        if a["dropped"]:
-            print(f"  dropped from the original command: {shlex.join(a['dropped'])}")
+            print(f"  $ {display(a['command'])}")
+        if a["prompt_words"]:
+            print(f"  left out: the first prompt ({a['prompt_words']} words), which the session holds")
 
 
 # ------------------------------------------------------------------ restore
 
 
 def restore(actions):
-    """Start each session, wait until it is ready, then message and verify it."""
+    """Start each session, message it once it takes input, then check that it rejoined Chorus."""
     if not actions:
         print("Nothing to restore.")
         return 0
-    untagged = {k: v for k, v in os.environ.items() if k not in ("HC_TERMINAL_ID", "HC_SCOPE")}
-    failed = False
-    for a in actions:
-        if a["mode"] == "pane":
-            old = hc("get", a["address"], "--json")
-            a["old_bound"] = json.loads(old.stdout).get("labels", {}).get("chorus.bound") \
-                if old.returncode == 0 else None
-            # From inside an hc terminal, hc send tags text as a message, which
-            # a shell cannot parse, so the shell command goes untagged.
-            result = hc("send", a["address"], shlex.join(a["command"]), env=untagged)
-            a["terminal"] = a["address"]
-        else:
-            result = hc("run", "--bg", "--no-parent", "--name", a["name"],
-                        "--cwd", a["cwd"], "--", *a["command"])
-            if result.returncode == 0:
-                a["terminal"] = json.loads(result.stdout)["address"]
-        if result.returncode != 0:
-            a["result"] = f"failed to start: {(result.stderr or result.stdout).strip()}"
-            failed = True
-        print(f"{a['address']}: started {a['client']} {a['session']} in {a.get('terminal', '-')}")
-    started = [a for a in actions if a.get("terminal")]
-    wait_ready(started)
-    for a in started:
-        text = rejoin_message(a)
-        if a.get("ready") and text:
-            hc("send", a["terminal"], text)
-            if a["client"] == "cursor":
-                # Cursor pastes the text into its input box; Enter submits it.
-                time.sleep(2)
-                hc("keys", a["terminal"], "enter")
-    wait_rejoined([a for a in started if a.get("ready") and a["chorus"].get("chorus.handle")])
+    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(STATE / ".restore.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("Another restore is running; wait for it, then run plan again.")
+            return 1
+        for a in actions:
+            start(a)
+        started = [a for a in actions if a.get("terminal")]
+        bring_up(started)
+        wait_rejoined([a for a in started if a.get("messaged") and a["handle"]])
     print("\nResult:")
     for a in actions:
         print(f"  {a['address']} -> {a.get('terminal', '-')}: {a['client']} "
-              f"{a['chorus'].get('chorus.handle', '')} {a.get('result', 'resumed')}")
-        failed = failed or a.get("result", "resumed") not in ("resumed", "resumed, rejoined Chorus")
-    return 1 if failed else 0
+              f"{a['handle'] or ''} {a['result']}")
+    return 0 if all(a["result"] in SUCCESS for a in actions) else 1
 
 
-def hc(*args, env=None):
-    """Run one hc action and keep its output for the report."""
-    return subprocess.run(["hc", *args], stdin=subprocess.DEVNULL, capture_output=True,
-                          text=True, env=env, timeout=60)
+def start(a):
+    """Type the command into its pane, or start a background terminal; record the outcome."""
+    if a["mode"] == "pane":
+        detail = hc_get(a["address"])
+        problem = pane_problem(a, detail, process_table())
+        if problem:
+            a["result"] = f"not started: {problem}"
+            print(f"{a['address']}: {a['result']}", flush=True)
+            return
+        a["baseline_ms"] = detail.get("status_ms")
+        a["old_bound"] = (detail.get("labels") or {}).get("chorus.bound")
+        # From inside an hc terminal, hc send tags text as a message, which a
+        # shell cannot parse, so the shell command goes untagged.
+        untagged = {k: v for k, v in os.environ.items() if k not in ("HC_TERMINAL_ID", "HC_SCOPE")}
+        result = hc("send", a["address"], shlex.join(a["command"]), env=untagged, timeout=90)
+        terminal = a["address"] if result.returncode == 0 else None
+    else:
+        parent = a["parent"] if a["parent"] and (hc_get(a["parent"]) or {}).get("state") == "live" else None
+        args = ["run", "--bg", "--json", "--name", a["name"], "--cwd", a["cwd"]]
+        if parent:
+            args += ["--parent", parent] + (["--outlive-parent"] if a["outlive_parent"] else [])
+        else:
+            args.append("--no-parent")
+        if not a["notify"]:
+            args.append("--no-notify")
+        for key, value in sorted(a["labels"].items()):
+            args += ["--label", f"{key}={value}"]
+        result = hc(*args, "--", *a["command"])
+        try:
+            terminal = json.loads(result.stdout)["address"] if result.returncode == 0 else None
+        except (ValueError, KeyError):
+            terminal = None
+        a["baseline_ms"], a["old_bound"] = None, None
+    if not terminal:
+        a["result"] = f"not started: {(result.stderr or result.stdout).strip() or 'hc gave no terminal'}"
+        print(f"{a['address']}: {a['result']}", flush=True)
+        return
+    a["terminal"] = terminal
+    print(f"{a['address']}: started {a['client']} {a['session']} in {terminal}", flush=True)
 
 
-def wait_ready(actions):
-    """Poll until each client waits for input; answer Claude's resume menu with the full session."""
+def pane_problem(a, detail, processes):
+    """Why restore must not type into this pane now, or None."""
+    if not detail or detail.get("state") != "live":
+        return "the pane is gone"
+    pid = detail.get("pid")
+    root = processes.get(pid)
+    if not root or f"{pid}@{root['start']}" != a["root"]:
+        return "its shell changed since plan; run plan again"
+    foreground = detail.get("foreground") or {}
+    if foreground.get("pid") != pid:
+        return f"it runs {foreground.get('name') or 'another program'} instead of waiting at its shell prompt"
+    return None
+
+
+def bring_up(actions):
+    """Wait until each started client takes input, then message it at once."""
     deadline = time.monotonic() + READY_TIMEOUT_S
     pending = list(actions)
-    screens, quiet_reads = {}, {}
+    screens = {}
     while pending and time.monotonic() < deadline:
         time.sleep(POLL_S)
         processes = process_table()
         for a in list(pending):
+            detail = hc_get(a["terminal"]) or {}
             screen = hc("read", a["terminal"], "--lines", "0").stdout
-            detail = hc("get", a["terminal"], "--json")
-            detail = json.loads(detail.stdout) if detail.returncode == 0 else {}
             status = detail.get("status") or {}
             status = status.get("state") if isinstance(status, dict) else status
-            if not find_agent(detail.get("pid"), processes):
-                # Not started yet, or it exited back to the shell: never type a
-                # message into a shell.
-                screens[a["terminal"]] = screen
-                continue
-            if "Resume full session as-is" in screen:
-                # Claude Code asks whether to resume a long session from a
-                # summary. Restoring means the session as it was.
+            if a["baseline_ms"] is not None and (detail.get("status_ms") or 0) <= a["baseline_ms"]:
+                status = None  # Left over from before the agent started.
+            agent = find_agent(detail.get("pid"), processes) if detail.get("pid") else None
+            step = readiness(a["client"], status, screen, screens.get(a["terminal"]),
+                             bool(agent and agent["client"] == a["client"]))
+            screens[a["terminal"]] = screen
+            if step == "menu":
                 hc("keys", a["terminal"], "down")
                 hc("keys", a["terminal"], "enter")
                 screens.pop(a["terminal"], None)
-                continue
-            same = status is None and screens.get(a["terminal"]) == screen
-            quiet_reads[a["terminal"]] = quiet_reads.get(a["terminal"], 0) + 1 if same else 0
-            if status == "idle" or quiet_reads[a["terminal"]] >= 2:
-                a["ready"] = True
+            elif step == "ready":
                 pending.remove(a)
-            screens[a["terminal"]] = screen
+                send_message(a)
     for a in pending:
-        last = [line for line in screens.get(a["terminal"], "").splitlines() if line.strip()][-3:]
-        a["result"] = "not ready (no agent running, or still loading); its screen ends: " + \
-            " | ".join(line.strip() for line in last)
+        last = [line.strip() for line in screens.get(a["terminal"], "").splitlines() if line.strip()][-3:]
+        a["result"] = "started but not ready (no agent running, a prompt, or still loading); " \
+                      "its screen ends: " + " | ".join(last)
+
+
+def readiness(client, status, screen, previous, agent_running):
+    """The next step for one starting agent: "wait", "menu" (Claude Code's resume question) or "ready".
+
+    A client that reports its status is ready when idle. One that does not is
+    ready when its screen has stopped changing and shows its input line.
+    Anything else, such as a dialog or a shell, waits, and is reported.
+    """
+    if not agent_running:
+        return "wait"
+    if RESUME_MENU in screen:
+        return "menu"
+    if status in ("idle", "done"):
+        return "ready"
+    if status is not None or screen != previous or client not in PROMPT_LINE:
+        return "wait"
+    tail = [line for line in screen.splitlines() if line.strip()][-6:]
+    return "ready" if any(PROMPT_LINE[client].search(line) for line in tail) else "wait"
+
+
+def send_message(a):
+    """Tell a resumed agent what happened; leave an idle agent outside Chorus as it was."""
+    text = rejoin_message(a)
+    if not text:
+        a["result"] = "resumed"
+        return
+    sent = hc("send", a["terminal"], text, timeout=90)
+    if sent.returncode != 0:
+        a["result"] = f"resumed, but herdr refused the message: {(sent.stderr or sent.stdout).strip()}"
+        return
+    if a["client"] == "cursor":
+        # Cursor pastes the text into its input box; Enter submits it.
+        time.sleep(2)
+        hc("keys", a["terminal"], "enter")
+    a["messaged"] = True
+    a["result"] = "resumed and told to rejoin Chorus" if a["handle"] else "resumed and told to resume its work"
+    print(f"{a['address']}: {a['result']}", flush=True)
 
 
 def rejoin_message(a):
@@ -626,10 +943,9 @@ def rejoin_message(a):
     opening = (f"From the herdr restore script, not the user: herdr lost this terminal after "
                f"{clock(a['seen_ms'])} and resumed your session {where}.")
     recheck = "Recheck the live state of any branch, pull request or CI run before you act on it."
-    handle, swarm = a["chorus"].get("chorus.handle"), a["chorus"].get("chorus.swarm")
-    if handle:
-        return (f"{opening} Rejoin Chorus in swarm {swarm} as {handle}, with the same model and "
-                f"channels. Read what you missed and the latest pin, keep one watcher, and resume "
+    if a["handle"]:
+        return (f"{opening} Rejoin Chorus in swarm {a['swarm']} as {a['handle']}, with the same model "
+                f"and channels. Read what you missed and the latest pin, keep one watcher, and resume "
                 f"your work. {recheck}")
     if a["was_working"]:
         return f"{opening} You were working when it stopped: resume that work. {recheck}"
@@ -637,20 +953,40 @@ def rejoin_message(a):
 
 
 def wait_rejoined(actions):
-    """Chorus labels a terminal with its agent's handle when the agent joins."""
+    """Chorus labels a terminal with the handle and pid of the agent that joined from it."""
     deadline = time.monotonic() + REJOIN_TIMEOUT_S
     pending = list(actions)
     while pending and time.monotonic() < deadline:
         time.sleep(10)
         for a in list(pending):
-            detail = hc("get", a["terminal"], "--json")
-            labels = json.loads(detail.stdout).get("labels", {}) if detail.returncode == 0 else {}
-            if (labels.get("chorus.handle") == a["chorus"]["chorus.handle"]
-                    and labels.get("chorus.bound") not in (None, a.get("old_bound"))):
+            detail = hc_get(a["terminal"]) or {}
+            labels = detail.get("labels") or {}
+            foreground = (detail.get("foreground") or {}).get("pid")
+            bound = labels.get("chorus.bound")
+            if (labels.get("chorus.handle") == a["handle"] and foreground
+                    and bound == str(foreground) and bound != a["old_bound"]):
                 a["result"] = "resumed, rejoined Chorus"
                 pending.remove(a)
     for a in pending:
-        a["result"] = "resumed, but Chorus did not confirm the rejoin; read its screen"
+        a["result"] = "resumed and told to rejoin, but Chorus has not confirmed it; read its screen"
+
+
+def hc(*args, env=None, timeout=60):
+    """Run one hc action; a timeout comes back as a failed result, not an exception."""
+    try:
+        return subprocess.run(["hc", *args], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, env=env, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(["hc", *args], 124, "", f"hc {args[0]} timed out after {timeout} s")
+
+
+def hc_get(address):
+    """One terminal's `hc get` result, or None when it is gone or herdr does not answer."""
+    result = hc("get", address, "--json", timeout=20)
+    try:
+        return json.loads(result.stdout) if result.returncode == 0 else None
+    except ValueError:
+        return None
 
 
 # -------------------------------------------------------------------- misc
@@ -665,6 +1001,7 @@ def agent_plist():
         "EnvironmentVariables": {"PATH": path},
         "StartInterval": SNAPSHOT_INTERVAL_S,
         "RunAtLoad": True,
+        "StandardErrorPath": str(JOB_LOG),
         "Umask": 0o077,
     })
 
