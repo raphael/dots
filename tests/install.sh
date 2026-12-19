@@ -14,8 +14,10 @@ skills=(
     author-prompts-and-tools
     author-pull-request
     design-services
+    restore-herdr-agents
     rethink-ux
     review-to-falsify
+    ux-fix-protocol
     write-code-and-tests
     write-docs
 )

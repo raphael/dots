@@ -8,7 +8,7 @@ There are no submodules, plugin downloads, or system-level setup scripts.
 
 | Component | Files installed | Purpose |
 | --- | --- | --- |
-| `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and seven skills (`author-prompts-and-tools`, `author-pull-request`, `design-services`, `rethink-ux`, `review-to-falsify`, `write-code-and-tests`, `write-docs`), each in `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.gemini/config/skills`, and `~/.gemini/skills` | Shared personal instructions for every coding agent, and the skills those instructions tell an agent to load for one kind of work |
+| `agents` | `~/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and nine skills (`author-prompts-and-tools`, `author-pull-request`, `design-services`, `restore-herdr-agents`, `rethink-ux`, `review-to-falsify`, `ux-fix-protocol`, `write-code-and-tests`, `write-docs`), each in `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.gemini/config/skills`, and `~/.gemini/skills` | Shared personal instructions for every coding agent, the skills those instructions tell an agent to load for one kind of work, and the herdr agent restore procedure |
 | `tmux` | `~/.tmux.conf` | Current Mac configuration: Ctrl-a prefix, vi navigation, clipboard copying, minimal status bar |
 | `starship` | `~/.config/starship.toml` | Current Gruvbox directory and Git prompt |
 | `zellij` | `~/.config/zellij/config.kdl` | Terminal workspace: custom keybindings, Gruvbox Dark theme matching the prompt, rounded pane frames |
@@ -159,6 +159,7 @@ Run the checks without touching your home configuration:
 for script in install.sh tests/install.sh tests/rules.sh; do bash -n "$script"; done
 ./tests/install.sh
 ./tests/rules.sh
+python3 -B -m unittest tests/test_herdr_agents.py
 ```
 
 `tests/rules.sh` keeps `AGENTS.md` small enough for every client to load whole:
