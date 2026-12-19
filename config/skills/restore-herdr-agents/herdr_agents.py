@@ -51,9 +51,10 @@ RECENT_LOSS_S = 24 * 3600
 READY_TIMEOUT_S = 180
 REJOIN_TIMEOUT_S = 300
 POLL_S = 3
-# Fields that change on every turn: a change in these alone updates the newest
-# snapshot instead of adding a file.
+# Fields and labels that change on every turn: a change in these alone updates
+# the newest snapshot instead of adding a file.
 VOLATILE = ("status",)
+VOLATILE_LABELS = ("herdr.seen",)
 # Why herdr-core ends a program nobody asked it to end (its terminals.rs).
 # `exited` and `killed` are final, so those terminals stay as they are.
 LOSS_REASONS = ("holder_lost", "stopped_by_restart", "server_stop", "host_shutdown")
@@ -229,9 +230,10 @@ def record_snapshot(terminals, taken_ms):
 
 
 def stable(terminals):
-    """The comparable part of a terminal list: everything but the volatile fields."""
-    return json.dumps([{k: v for k, v in t.items() if k not in VOLATILE} for t in terminals],
-                      sort_keys=True)
+    """The comparable part of a terminal list: everything but the volatile fields and labels."""
+    return json.dumps([{**{k: v for k, v in t.items() if k not in VOLATILE},
+                        "labels": {k: v for k, v in (t.get("labels") or {}).items() if k not in VOLATILE_LABELS}}
+                       for t in terminals], sort_keys=True)
 
 
 def write_atomic(path, data):
@@ -507,9 +509,10 @@ def plan(history, terminals, running, now):
     already resumed or moved, and is left out.
     """
     names = {t["name"]: t["address"] for t in terminals if t["state"] == "live" and t["name"]}
+    newest_loss = max(loss_points(history, terminals), default=0)
     actions = []
     for terminal in terminals:
-        found = lost_agent(history, terminal)
+        found = lost_agent(history, terminal, newest_loss)
         if found and not ran_later(history, found[0], found[3]):
             actions.append(action(terminal, *found, running, names, now))
     planned = {}
@@ -523,8 +526,35 @@ def plan(history, terminals, running, now):
     return actions
 
 
-def lost_agent(history, terminal):
-    """(snapshot index, seen_ms, record, agent, after an earlier loss) for this terminal, or None."""
+def loss_points(history, terminals):
+    """The states that show a loss, as indexes into the history followed by the current state.
+
+    Snapshot order, not time, places a loss: the clock can be wrong after a boot.
+    """
+    states = [s["terminals"] for s in history] + [terminals]
+    points = []
+    for k in range(1, len(states)):
+        before = {t["address"]: t for t in states[k - 1]}
+        if any(shows_loss(before.get(t["address"]), t) for t in states[k]):
+            points.append(k)
+    return points
+
+
+def shows_loss(before, after):
+    """Whether one terminal changed by a loss: herdr replaced a pane's shell, or ended a terminal."""
+    if not before or before["state"] != "live":
+        return False
+    if after["keep"] and after["state"] == "live":
+        return before["root"] is not None and after["root"] != before["root"]
+    return after["lost"]
+
+
+def lost_agent(history, terminal, newest_loss):
+    """(snapshot index, seen_ms, record, agent, after an earlier loss) for this terminal, or None.
+
+    newest_loss is the newest of loss_points: a background terminal lost
+    before it was lost in an earlier loss, and nobody resumed it then.
+    """
     records = [(i, s["seen_ms"], t) for i, s in enumerate(history) for t in s["terminals"]
                if t["address"] == terminal["address"]]
     records.reverse()
@@ -551,7 +581,9 @@ def lost_agent(history, terminal):
         if live and live[0][2]["agent"]:
             i, seen, record = live[0]
             same_root = [r for r in live if r[2]["root"] == record["root"]]
-            return i, seen, record, complete(record["agent"], same_root), False
+            first_lost = next((j for j, _, t in reversed(records) if t["state"] == "finished" and t["lost"]),
+                              len(history))
+            return i, seen, record, complete(record["agent"], same_root), first_lost < newest_loss
     return None
 
 
@@ -610,7 +642,7 @@ def action(terminal, index, seen_ms, record, agent, earlier, running, names, now
         "root": terminal["root"], "where": record.get("where"), "cwd": record["cwd"] or terminal["cwd"],
         "parent": record.get("parent"), "notify": record.get("notify", True),
         "outlive_parent": record.get("outlive_parent", False),
-        "labels": {k: v for k, v in labels.items() if not k.startswith("chorus.") and k != "where"},
+        "labels": {k: v for k, v in labels.items() if not k.startswith(("chorus.", "herdr.")) and k != "where"},
         "handle": labels.get("chorus.handle"), "swarm": labels.get("chorus.swarm"),
         "client": agent["client"], "session": agent["session"],
         "was_working": record.get("status") == "working", "seen_ms": seen_ms,
@@ -703,11 +735,16 @@ def env_prefix(launch, client):
     """The `env ...` words a background terminal's launch command put before its agent."""
     if not launch or os.path.basename(launch[0]) != "env":
         return []
-    names = CLIENTS[client]["names"]
-    for i, word in enumerate(launch):
-        if os.path.basename(word) in names:
-            return launch[:i]
-    return []
+    i = 1
+    while i < len(launch):
+        word = launch[i]
+        if word in ("-u", "-P", "-S"):
+            i += 2  # Options that take a value.
+        elif word.startswith("-") or "=" in word:
+            i += 1  # Other options, and NAME=VALUE assignments.
+        else:
+            break
+    return launch[:i] if i < len(launch) and os.path.basename(launch[i]) in CLIENTS[client]["names"] else []
 
 
 _THREADS = None
@@ -742,15 +779,14 @@ def display(argv):
     """The command as shell text, with the values of secret-looking options hidden."""
     shown, hide = [], False
     for token in argv:
-        name, has_value, _ = token.partition("=")
-        if hide:
-            shown.append("<redacted>")
-        elif has_value and SECRET.search(name):
-            shown.append(f"{name}=<redacted>")
+        if token.startswith("-"):
+            name, has_value, _ = token.partition("=")
+            shown.append(f"{name}=<redacted>" if has_value and SECRET.search(token) else token)
+            hide = not has_value and bool(SECRET.search(token) or token in SECRET_SHORT)
         else:
-            shown.append(token)
-        hide = token.startswith("-") and not has_value and bool(
-            SECRET.search(token) or token in SECRET_SHORT)
+            # A value can nest a secret, as in JSON settings or a TOML table.
+            shown.append("<redacted>" if hide or SECRET.search(token) else token)
+            hide = False
     return shlex.join(shown)
 
 
@@ -883,9 +919,10 @@ def bring_up(actions):
             step = readiness(a["client"], status, screen, screens.get(a["terminal"]),
                              bool(agent and agent["client"] == a["client"]))
             screens[a["terminal"]] = screen
-            if step == "menu":
+            if step == "menu" and not a.get("answered"):
                 hc("keys", a["terminal"], "down")
                 hc("keys", a["terminal"], "enter")
+                a["answered"] = True
                 screens.pop(a["terminal"], None)
             elif step == "ready":
                 pending.remove(a)

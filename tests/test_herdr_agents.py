@@ -105,14 +105,24 @@ class PlanTests(unittest.TestCase):
 
     def test_lost_background_terminal_restarts_under_its_name_with_the_thread_model(self):
         labels = {**TEAM, "role": "worker"}
-        launch = ["env", "-u", "TOKEN", "codex", "--no-daemon"]
+        launch = ["env", "-u", "TOKEN", "CODEX_HOME=/x/codex", "codex", "--no-daemon"]
         history = [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False, name="worker",
                                                     labels=labels, launch=launch))]
         [action] = self.plan(history, [lost_worker()])
         self.assertEqual(("new", "worker", None), (action["mode"], action["name"], action["skip"]))
-        self.assertEqual(["env", "-u", "TOKEN", "codex", "--no-daemon", "-m", "new-model",
+        self.assertEqual(["env", "-u", "TOKEN", "CODEX_HOME=/x/codex", "codex", "--no-daemon", "-m", "new-model",
                           "-c", 'model_reasoning_effort="high"', "resume", CODEX], action["command"])
         self.assertEqual({"role": "worker"}, action["labels"])
+
+    def test_a_background_terminal_left_out_after_one_loss_is_listed_after_the_next(self):
+        """Loss 1 ended the worker and nobody resumed it; loss 2 then replaced a pane's shell."""
+        history = [snapshot(NOW - 2 * HOUR_MS, terminal("t1", "10@a"),
+                            terminal("t2", "30@a", codex(), keep=False, name="worker")),
+                   snapshot(NOW - HOUR_MS, terminal("t1", "10@a"), lost_worker())]
+        [action] = self.plan(history, [terminal("t1", "20@b"), lost_worker()])
+        self.assertEqual(("lost in an earlier loss and not resumed since", True), (action["skip"], action["soft"]))
+        [action] = self.plan(history, [terminal("t1", "10@a"), lost_worker()])
+        self.assertIsNone(action["skip"])
 
     def test_background_terminal_that_was_not_lost_is_not_restored(self):
         history = [snapshot(NOW - HOUR_MS, terminal("t2", "30@a", codex(), keep=False, name="worker"))]
@@ -201,7 +211,8 @@ class ResumeCommandTests(unittest.TestCase):
 
     def test_display_hides_secret_values(self):
         shown = herdr.display(["agent", "--api-key", "sk-1", "-H", "X-Auth: sk-2", "--header=sk-3",
-                               "-c", "provider.api_key=sk-4", "--model", "fast"])
+                               "-c", "provider.api_key=sk-4", "--settings", '{"env":{"API_KEY":"sk-5"}}',
+                               '--settings={"env":{"TOKEN":"sk-6"}}', "--model", "fast"])
         self.assertNotIn("sk-", shown)
         self.assertIn("--model fast", shown)
 
@@ -253,8 +264,8 @@ class SnapshotTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_status_change_updates_the_newest_file_and_other_changes_add_one(self):
-        herdr.record_snapshot([terminal("t1", "10@a", claude(), status="working")], 1)
-        herdr.record_snapshot([terminal("t1", "10@a", claude(), status="idle")], 2)
+        herdr.record_snapshot([terminal("t1", "10@a", claude(), status="working", labels={"herdr.seen": "1"})], 1)
+        herdr.record_snapshot([terminal("t1", "10@a", claude(), status="idle", labels={"herdr.seen": "2"})], 2)
         self.assertEqual(["000000001.json"], sorted(p.name for p in herdr.SNAPSHOTS.iterdir()))
         newest = json.loads((herdr.SNAPSHOTS / "000000001.json").read_text())
         self.assertEqual((1, 2, "idle"), (newest["since_ms"], newest["seen_ms"],
