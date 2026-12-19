@@ -53,7 +53,7 @@ Check these before any write, Git command, publication, or action outside the wo
 - **Prove new or changed tests fail** on old or mutated behavior before citing them.
 - **Verify** changed behavior and callers first, then required module and CI gates using CI partitions and timeouts. Freeze test and review inputs and account for edits. Record commands, scenarios, model settings, duration, skips and setup failures. Never claim end-to-end proof for mocked or credential-blocked paths.
 - **Use direct tools.** Prefer purpose-built tools, `rg`, and direct reads, searches, and Git inspection over wrapper scripts; write a script only for substantial structured processing or reliability. Batch independent reads and inspect every result; keep dependent steps and mutations sequential. Resolve paths against the named workspace. Hash a file only to identify or preserve an artifact.
-- **Bound background work.** Set success, failure, unexpected-state and timeout exits. Verify IDs before polling. Preserve tool instructions. Keep one watcher on team duty, including task gaps. Verify automatic wake before yielding. Otherwise keep this turn open with bounded waits. State when monitoring ends. Avoid custom watchdogs and endless polls.
+- **Bound background work.** Set success, failure, unexpected-state and timeout exits. Verify poll IDs. Never strip tool reminders. Keep one watcher between tasks on team duty. Verify automatic wake before yielding. Otherwise use bounded waits in this turn. State when monitoring ends. Avoid custom watchdogs and endless polls.
 - **Preserve costly evidence.** Before parsing a live probe or a costly or transient failure, save its bounded output privately (partial output too), with the credential-free command, target, times, exit status, size, truncation, and capture errors, so a reader can be fixed without rerunning. Capture only authorized data, never secrets or customer content; share only redacted evidence. Verify the capture is complete and cleaned up; exit zero or stderr alone proves neither success nor failure. Never direct output back into a file the command reads.
 
 ## 5. Other agents and review
@@ -82,11 +82,11 @@ Start from the actor's goal, the system's edges, trust boundaries, and real reso
 
 ## 7. Screens
 
-- Give each job one clear route and each view at most one emphasized action. Keep words and controls that aid understanding, action or recovery. Show rare, consequential facts when needed. Keep absences quiet until sought or expected.
+- Give each job one route. Emphasize one action per view at most. Ask what people would get wrong or be unable to do without each word or control. Fix confusing routes. Keep evidence and show consequences before action. Keep absences quiet until needed.
 - Make empty, loading, error and redacted states actionable. Replace failed placeholders.
 - Keep copy, schemas and structure domain-neutral. Group long file lists and link each accessible file and diff. Keep original evidence legible and discoverable in context. Restore reading position.
 - Closing or dismissing sends no synthetic chat and wakes no agent. Keep drafts on refresh and conflict. Theme controls without raw inputs, selects or textareas. Animate only GPU transform and opacity. Meet WCAG AA and CWV budgets.
-- Review at reading size without hover. Give only the goal. Try the first action, interruption and return from deep content to the same item, focus and scroll. Check fit, cues, heading values, spacing, alignment and code legibility. Fix recurring misses across views.
+- Review at reading size without hover. Brief reviewers with only the goal. Try first action, failure, interruption and return from deep content to the same item, focus and scroll. Check fit, cues, heading values, spacing, alignment and code legibility. Fix shared misses.
 - In regular CI test changed journeys on widescreen, laptop and phone. Cover each tab, menu, popover and editor with 15+ items, multiple paragraphs, Day-2 reopen and live transitions. Avoid jumping anchors, dropped failures and ticking stopwatches. Copy design-board tokens and frames. Compare renders side by side.
 
 ## 8. Writing
