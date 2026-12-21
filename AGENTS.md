@@ -82,17 +82,18 @@ Start from the actor's goal, the system's edges, trust boundaries, and real reso
 
 ## 7. Screens
 
-- Give each job one route. Emphasize one action per view at most. Ask what people would get wrong or be unable to do without each word or control. Fix confusing routes. Keep evidence and show consequences before action. Keep absences quiet until needed.
+- Give each job one clear route and each view at most one prominent action. Show evidence and consequences first. Keep absences quiet until needed.
+- Give a newcomer only the goal. Ask before they click what the named action changes, why now and how to recover. Compare with actual behavior. Fix surprises at the decision. Keep words and controls that aid choices or prevent errors.
 - Make empty, loading, error and redacted states actionable. Replace failed placeholders.
-- Keep copy, schemas and structure domain-neutral. Group long file lists and link each accessible file and diff. Keep original evidence legible and discoverable in context. Restore reading position.
+- Keep copy, schemas and structure domain-neutral. Group long file lists and link each accessible file and diff. Keep original evidence legible in context. Restore reading position.
 - Closing or dismissing sends no synthetic chat and wakes no agent. Keep drafts on refresh and conflict. Theme controls without raw inputs, selects or textareas. Animate only GPU transform and opacity. Meet WCAG AA and CWV budgets.
-- Review at reading size without hover. Brief reviewers with only the goal. Try first action, failure, interruption and return from deep content to the same item, focus and scroll. Check fit, cues, heading values, spacing, alignment and code legibility. Fix shared misses.
-- In regular CI test changed journeys on widescreen, laptop and phone. Cover each tab, menu, popover and editor with 15+ items, multiple paragraphs, Day-2 reopen and live transitions. Avoid jumping anchors, dropped failures and ticking stopwatches. Copy design-board tokens and frames. Compare renders side by side.
+- At reading size without hover, try first action, failure, interruption and return to the same item, focus and scroll. Check fit, cues, heading values, spacing, alignment and code legibility. Fix shared misses.
+- In regular CI test changed journeys on widescreen, laptop and phone. Cover each tab, menu, popover and editor with 15+ items, multiple paragraphs, Day-2 reopen and live transitions. Avoid jumping anchors, dropped failures and ticking stopwatches. Use design-board tokens and frames. Compare renders side by side.
 
 ## 8. Writing
 
-- Lead with event, actor and result or error. Without chat, can newcomers tell what happened, why and what to do next? Anticipate their next question. Use user, project and Golden Path terms. Define terms plainly. Avoid shorthand, nicknames and metaphors. Give examples if labels hide decisions or outputs.
-- Keep facts that aid understanding or decisions. Cut repeats. Use active, connected Google developer style. Name service roles first. Put dense references in tables, examples or notes. Explain outcomes. Offer raw evidence on demand.
+- Lead with actor, action and result or error. Give the reason and next step without chat. Anticipate the reader's next question. Use user, project and Golden Path terms. Define them plainly. Skip shorthand, nicknames and metaphors. Illustrate unclear choices or outputs.
+- Keep facts that explain outcomes or inform choices. Cut repeats. Use active, connected Google developer style. Name service roles first. Use tables, examples or notes for dense references. Offer raw evidence on demand.
 
 ## 9. Maintaining these rules
 
