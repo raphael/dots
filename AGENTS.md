@@ -82,13 +82,14 @@ Start from the actor's goal, the system's edges, trust boundaries, and real reso
 
 ## 7. Screens
 
-- Give each job one clear route and each view at most one prominent action. Show evidence and consequences first. Keep absences quiet until needed.
-- Give a newcomer only the goal. Ask before they click what the named action changes, why now and how to recover. Compare with actual behavior. Fix surprises at the decision. Keep words and controls that aid choices or prevent errors.
+- One route per goal, at most one prominent action per view. Put goal choices before their inputs, even when one needs none. Show evidence first. Keep absences quiet.
+- At reading size without hover, give newcomers only the goal. Before naming controls, ask what they'd do, why, what changes and how to recover. Check live. Fix surprises.
+- Beside choices explain effects, benefits, tradeoffs, what's required, optional or automatic, and unfamiliar terms. Cut copy only if the decision stays clear.
 - Make empty, loading, error and redacted states actionable. Replace failed placeholders.
-- Keep copy, schemas and structure domain-neutral. Group long file lists and link each accessible file and diff. Keep original evidence legible in context. Restore reading position.
-- Closing or dismissing sends no synthetic chat and wakes no agent. Keep drafts on refresh and conflict. Theme controls without raw inputs, selects or textareas. Animate only GPU transform and opacity. Meet WCAG AA and CWV budgets.
-- At reading size without hover, try first action, failure, interruption and return to the same item, focus and scroll. Check fit, cues, heading values, spacing, alignment and code legibility. Fix shared misses.
-- In regular CI test changed journeys on widescreen, laptop and phone. Cover each tab, menu, popover and editor with 15+ items, multiple paragraphs, Day-2 reopen and live transitions. Avoid jumping anchors, dropped failures and ticking stopwatches. Use design-board tokens and frames. Compare renders side by side.
+- Keep copy, schemas and structure domain-neutral. Group long file lists and link accessible files and diffs. Keep evidence legible in place. Restore reading position.
+- Close or dismiss without chat or waking agents. Keep drafts on refresh and conflict. Theme controls without raw inputs, selects or textareas. Animate only GPU transforms and opacity. Meet WCAG AA and CWV.
+- Try action, failure, interruption and return to item, focus and scroll. Check fit, cues, headings, spacing, alignment and code legibility. Fix shared misses.
+- In regular CI cover widescreen, laptop, phone, tabs, menus, popovers and editors with 15+ items, multiple paragraphs, Day-2 reopen and live transitions. Use design-board tokens and frames. Compare renders side by side. Avoid jumping anchors, dropped failures and ticking stopwatches.
 
 ## 8. Writing
 
