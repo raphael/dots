@@ -241,9 +241,12 @@ def load_policy(config, home):
     )
     source = exact(home / "src")
     scratch = exact(home / "scratch")
+    durable_state = home / ".config" / "workspace-cleanup"
     state = config.parent
-    if state.parent.parent != scratch or state.stat().st_uid != os.getuid():
-        raise Keep("keep configuration in its own ~/scratch/<agent>/<task> folder")
+    in_scratch = state.parent.parent == scratch
+    in_durable = state == durable_state
+    if (not in_scratch and not in_durable) or state.stat().st_uid != os.getuid():
+        raise Keep("keep configuration in ~/.config/workspace-cleanup or ~/scratch/<agent>/<task>")
     if stat.S_IMODE(state.stat().st_mode) & 0o077:
         raise Keep("the configuration folder must be private (mode 0700)")
     if not primaries or any(primary.parent != source for primary in primaries):
@@ -374,6 +377,8 @@ def dependency_map(policy, run, *, preview=False):
             path = Path(entry.path)
             if entry.is_symlink():
                 links.add((path, path.resolve()))
+            elif entry.name in ("go.mod", "go.work") and entry.is_file(follow_symlinks=False):
+                links.update(go_workspace_dependencies(folder, path))
             elif entry.name != ".git" and not (bare and entry.name == "objects") and (
                 entry.is_dir(follow_symlinks=False)
             ):
@@ -391,6 +396,47 @@ def dependency_map(policy, run, *, preview=False):
         for refs in pool.map(repository_evidence, sorted(repositories)):
             links.update(refs)
     return sorted(links)
+
+
+def go_workspace_dependencies(folder, manifest):
+    """Extract local filesystem targets from go.mod replace and go.work use/replace directives."""
+    links = set()
+    try:
+        lines = manifest.read_text(errors="ignore").splitlines()
+    except OSError:
+        return links
+    in_use_block = False
+    is_work = manifest.name == "go.work"
+    for raw in lines:
+        line = raw.split("//", 1)[0].strip()
+        if not line:
+            continue
+        if "=>" in line:
+            rhs = line.split("=>", 1)[1].strip().split()
+            if rhs:
+                target = rhs[0].strip('"')
+                if target.startswith((".", "/", "~")):
+                    links.add((folder, (folder / Path(target).expanduser()).resolve()))
+            continue
+        if not is_work:
+            continue
+        if line == ")":
+            in_use_block = False
+            continue
+        if line.startswith("use") and "(" in line:
+            in_use_block = True
+            continue
+        if line.startswith("use "):
+            parts = line.split()
+            if len(parts) >= 2:
+                target = parts[1].strip('"')
+                if target.startswith((".", "/", "~")):
+                    links.add((folder, (folder / Path(target).expanduser()).resolve()))
+        elif in_use_block:
+            target = line.split()[0].strip('"')
+            if target.startswith((".", "/", "~")):
+                links.add((folder, (folder / Path(target).expanduser()).resolve()))
+    return links
 
 
 def disappeared(path):
@@ -430,13 +476,25 @@ def verify_checkout(primary_origins, run, path, pr):
     else:
         pulls = []
     if branch == "HEAD" or not branch:
-        raise Keep("detached checkout needs an explicit pull request number")
+        if pr is not None:
+            raise Keep("detached checkout needs an explicit pull request number")
+        open_pulls = json.loads(run.command([*args, "list", "--repo", slug, "--state", "open",
+                                             "--limit", "500", "--json", "headRefOid"]))
+        if len(open_pulls) >= 500:
+            raise Keep("GitHub returned an incomplete open pull request list")
+        if any(pull["headRefOid"] == head for pull in open_pulls):
+            raise Keep("detached checkout matches an open pull request")
+        prove_stored_commits(run, path, slug, head)
+        return None
     others = json.loads(run.command([*args, "list", "--repo", slug, "--head", branch, "--state",
                                      "all", "--limit", "100", "--json", PR_FIELDS]))
     if len(others) >= 100:
         raise Keep("GitHub returned an incomplete pull request list")
     if any(pull["state"] == "OPEN" for pull in others):
         raise Keep("branch has an open pull request")
+    if not pulls and not others and branch in {"main", "master", "v3"}:
+        prove_stored_commits(run, path, slug, head)
+        return None
     finished = next((pull for pull in pulls or others if pull["headRefName"] == branch and
                      pull["headRefOid"] == head and pull["state"] in {"CLOSED", "MERGED"} and
                      not pull["isCrossRepository"]), None)
@@ -790,6 +848,7 @@ def agent_plist(config):
         "ProgramArguments": [sys.executable, "-B", str(Path(__file__).resolve()),
                              "--config", str(config), "--nightly"],
         "EnvironmentVariables": {"PATH": path},
+        "StandardErrorPath": str(config.parent / "stderr.log"),
         "StartCalendarInterval": {"Hour": 2, "Minute": 35},
         "Umask": 0o077,
     })

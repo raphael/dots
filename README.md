@@ -89,8 +89,10 @@ finished checkouts and idle scratch folders you can reclaim. It reports
 the available disk space and the reason it kept each folder. Use Python 3.11
 or later, Git, and a signed-in GitHub CLI.
 
-Keep a private configuration in its own `~/scratch/<agent>/<task>` folder.
-Set the directory mode to `0700` and the configuration file mode to `0600`.
+Keep a private configuration in `~/.config/workspace-cleanup/` (recommended, so
+scratch sweeps cannot remove it) or in its own `~/scratch/<agent>/<task>`
+folder. Set the directory mode to `0700` and the configuration file mode to
+`0600`.
 
 | Configuration field | Paths to list |
 | --- | --- |
@@ -113,10 +115,13 @@ python3 -B config/workspace_cleanup.py --config "$cleanup_config" \
 ```
 
 Add `--apply` to the corresponding command when you are ready to remove eligible
-folders. The tool keeps primary, active, dependent, and recently modified folders.
-It also keeps checkouts with local work, unverified Git objects, or no closed or
-merged pull request at their checked-out commit. A checkout must be idle for
-three days. Reproducible ignored output can remain in the checkout, including
+folders. The tool keeps primary, active, dependent (including symlinks, Git
+alternates/worktrees/local remotes, and `go.mod`/`go.work` local references),
+and recently modified folders. It also keeps checkouts with local work,
+unverified Git objects, or a feature branch without a closed or merged pull
+request at its checked-out commit (clean detached or default-branch review
+checkouts with all objects verified on GitHub are eligible after three idle
+days). Reproducible ignored output can remain in the checkout, including
 build and test cache directories and `node_modules` installed from a tracked
 lockfile. The report lists ignored paths that prevented cleanup.
 
@@ -130,7 +135,8 @@ After reviewing a full preview, use `--launch-agent` to generate a macOS
 LaunchAgent for the same command. Install the generated plist in your user
 LaunchAgents directory and load it with `launchctl bootstrap`. The job runs at
 02:35 local time and writes the count, elapsed time, estimated eligible size,
-and per-path decisions to `latest.jsonl` beside the configuration. The job only
+and per-path decisions to `latest.jsonl` (and errors to `stderr.log`) beside the
+configuration. The job only
 reports for its first seven successful nights and enables deletion the next
 night. It retains the previous seven reports. Unload the job with `launchctl
 bootout` to stop it.

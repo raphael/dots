@@ -204,7 +204,56 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(plist["ProgramArguments"][-3:], [
             "--config", str(self.config), "--nightly",
         ])
+        self.assertEqual(plist["StandardErrorPath"], str(self.state / "stderr.log"))
         self.assertNotIn("RunAtLoad", plist)
+
+    def test_durable_dot_config_location_is_accepted(self):
+        """Configuration can live in ~/.config/workspace-cleanup outside ~/scratch."""
+        durable = self.home / ".config" / "workspace-cleanup"
+        durable.mkdir(mode=0o700, parents=True)
+        durable.chmod(0o700)
+        cfg = durable / "cleanup.json"
+        cfg.write_text(json.dumps(self.settings))
+        cfg.chmod(0o600)
+        policy = cleanup.load_policy(cfg, self.home)
+        self.assertEqual(policy.state, durable)
+
+    def test_go_mod_and_go_work_dependencies_block_targets(self):
+        """Local go.mod replace and go.work use directives protect referenced checkouts."""
+        checkout = self.git_checkout()
+        consumer = self.source / "consumer"
+        consumer.mkdir()
+        (consumer / "go.mod").write_text(f"module example.com/c\nreplace example.com/p => ../{checkout.name}\n")
+        refs = cleanup.dependency_map(self.policy, self.run)
+        with self.assertRaisesRegex(cleanup.Keep, "another workspace depends"):
+            cleanup.inspect_dependencies(checkout, refs)
+        (consumer / "go.mod").unlink()
+        (consumer / "go.work").write_text(f"go 1.24\nuse (\n\t../{checkout.name}\n)\n")
+        refs = cleanup.dependency_map(self.policy, self.run)
+        with self.assertRaisesRegex(cleanup.Keep, "another workspace depends"):
+            cleanup.inspect_dependencies(checkout, refs)
+
+    def test_detached_and_default_branch_readonly_checkout_allowed_when_hosted(self):
+        """Clean detached or default-branch review clones with zero unhosted objects pass."""
+        repo = self.git_checkout()
+        head = self.run.git(repo, "rev-parse", "HEAD").strip()
+        real_command = self.run.command
+
+        def git_hub(args, **kwargs):
+            if args[:3] == ["gh", "pr", "list"]:
+                return json.dumps([])
+            if args[:2] == ["git", "-c"]:
+                return f"{head}\trefs/heads/main\n"
+            return real_command(args, **kwargs)
+
+        origins = self.run.primary_origins(self.policy.primaries)
+        with patch.object(self.run, "command", side_effect=git_hub):
+            self.assertIsNone(cleanup.verify_checkout(origins, self.run, repo, None))
+            self.run.git(repo, "checkout", "-q", "--detach", head)
+            self.assertIsNone(cleanup.verify_checkout(origins, self.run, repo, None))
+            self.run.git(repo, "hash-object", "-w", "--stdin", input_text="local draft")
+            with self.assertRaisesRegex(cleanup.Keep, "unverified on GitHub"):
+                cleanup.verify_checkout(origins, self.run, repo, None)
 
     def test_nightly_first_week_stays_in_preview(self):
         """Seven complete nightly previews on distinct dates precede scheduled deletion."""
