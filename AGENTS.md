@@ -84,9 +84,10 @@ Start from the actor's goal, system edges, trust boundaries and real resource li
 ## 7. Screens
 
 - One route per goal, at most one prominent action per view. Put goal choices before their inputs, even when one needs none. Show evidence first. Keep absences quiet.
-- At reading size without hover, give newcomers only the goal. Before naming controls, ask what they'd do, why, what changes and how to recover. Check live. Fix surprises.
-- Beside choices explain effects, benefits, tradeoffs, what's required, optional or automatic, and unfamiliar terms. Cut copy only if the decision stays clear.
+- Test live at reading size, no hover. Give newcomers only a goal. Ask what they'd do, why, what changes and how to recover. Fix surprises.
+- Beside choices explain effects, benefits, tradeoffs, jargon and what's required, optional or automatic. Cut words only if choices stay clear.
 - Make empty, loading, error and redacted states actionable. Replace failed placeholders.
+- Follow each instruction as that user in that state.
 - Keep copy, schemas and structure domain-neutral. Group long file lists and link accessible files and diffs. Keep evidence legible in place. Restore reading position.
 - Close or dismiss without chat or waking agents. Keep drafts on refresh and conflict. Theme controls without raw inputs, selects or textareas. Animate only GPU transforms and opacity. Meet WCAG AA and CWV.
 - Try action, failure, interruption and return to item, focus and scroll. Check fit, cues, headings, spacing, alignment and code legibility. Fix shared misses.
