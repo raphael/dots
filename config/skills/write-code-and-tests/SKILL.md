@@ -50,6 +50,8 @@ Use the module's own toolchain. The first part applies in every language; the Go
 - **Real machinery only where it is the contract.** Run real compilers, generators, browsers, containers, and networks only where they are the contract, and in a few named journey tests. Elsewhere, start from recorded fixtures, saved snapshots, or the boundary's seam.
 - **Forwarding layers.** A layer that forwards tests one passing case and one refused case, not its owner's whole table.
 - **Every refusal.** Every declared error or refusal has a test that triggers it.
+- **Exercise the live boundary.** Test interactive flows through the rendered component's live callback and real state reader rather than calling controller methods directly or swapping snapshots past the state owner. Clear transient action errors when the observed subject leaves, and test roundtrips (`A -> B -> A`), not only one-way switches (`A -> B`).
+- **Cross-version semantic equality.** Never compare serialized domain structs across saved versions with bare deep equality (`reflect.DeepEqual`) when derived or provenance fields exist; strip or ignore derived fields explicitly and test decoding older saved payloads with the newer struct.
 - **Shape.** Write fast, deterministic, table-driven tests. Write only inside the test's own temporary directory, isolate mutable state, and bound concurrency. No GC, memory, or timing sweeps in functional tests.
 - **Code and model judgment.** Test code invariants deterministically. Model judgment gets focused evals and counterexamples (see `author-prompts-and-tools`).
 - **Contract changes.** Update every affected caller's tests and fixtures. Never patch an assertion to match output you cannot explain, and never add a dummy value just to compile.
