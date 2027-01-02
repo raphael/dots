@@ -56,9 +56,10 @@ class PlanTests(unittest.TestCase):
     """Each case is one terminal's history and its state after a loss."""
 
     def setUp(self):
-        patcher = patch.object(herdr, "codex_threads", return_value={CODEX: ("new-model", "high")})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (patch.object(herdr, "codex_threads", return_value={CODEX: ("new-model", "high")}),
+                        patch.object(herdr, "claude_effort", return_value=None)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def plan(self, history, current, running=None):
         return herdr.plan(history, current, running or {}, NOW)
@@ -141,6 +142,34 @@ class PlanTests(unittest.TestCase):
         current = [lost_worker(), terminal("t3", None, keep=False, state="finished", name="worker")]
         self.assertEqual([], self.plan(history, current))
 
+    def test_two_terminals_on_one_session_resume_only_the_one_the_person_names(self):
+        """Resuming opens one of the two conversations, whenever each terminal was lost."""
+        t1, t3 = terminal("t1", "10@a", claude()), terminal("t3", "30@a", claude(process="31@a"))
+        both = snapshot(NOW - 2 * HOUR_MS, t1, t3)
+        current = [terminal("t1", "20@b"), terminal("t3", "40@b")]
+        cases = [
+            ("lost together", [both], ["t1", "t3"]),
+            ("lost one after the other", [both, snapshot(NOW - HOUR_MS, terminal("t1", "20@b"), t3)], ["t1", "t3"]),
+            ("the other agent quit first", [both, snapshot(NOW - HOUR_MS, t1, terminal("t3", "30@a"))], ["t1"]),
+        ]
+        for label, history, lost in cases:
+            with self.subTest(label):
+                actions = self.plan(history, current)
+                self.assertEqual([(address, True) for address in lost], [(a["address"], a["soft"]) for a in actions])
+                self.assertTrue(actions[0]["skip"].startswith("t3 ran this session at the same time"),
+                                actions[0]["skip"])
+                self.assertEqual([], herdr.choose(actions, set()))
+                self.assertEqual(["t1"], [a["address"] for a in herdr.choose(actions, {"t1"})])
+                if len(lost) == 2:
+                    self.assertEqual([], herdr.choose(actions, {"t1", "t3"}))
+
+    def test_a_lost_terminal_is_listed_while_another_still_runs_its_session(self):
+        t3 = terminal("t3", "30@a", claude(process="31@a"))
+        history = [snapshot(NOW - 2 * HOUR_MS, terminal("t1", "10@a", claude()), t3),
+                   snapshot(NOW - HOUR_MS, terminal("t1", "20@b"), t3)]
+        [action] = self.plan(history, [terminal("t1", "20@b"), t3], {CLAUDE: "t3"})
+        self.assertEqual(("already running in t3", False), (action["skip"], action["soft"]))
+
     def test_skips(self):
         """Each reason a found loss is listed but not resumed."""
         pane_loss = [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude()))]
@@ -158,10 +187,6 @@ class PlanTests(unittest.TestCase):
             "unsupported option --print": (
                 [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", claude(CLAUDE, "11@a", "--print")))],
                 [terminal("t1", "20@b")], {}),
-            "the same session is planned for t1": (
-                [snapshot(NOW - HOUR_MS, terminal("t1", "10@a", codex(process="11@a")),
-                          terminal("t2", "30@a", codex(), keep=False, name="worker"))],
-                [terminal("t1", "20@b"), lost_worker()], {}),
         }
         for reason, (history, current, running) in cases.items():
             with self.subTest(reason):
@@ -179,6 +204,8 @@ class ResumeCommandTests(unittest.TestCase):
         cases = [
             ("claude", ["claude", "--model", "opus", "--resume", "old", "fix the bug", "--continue"],
              ["claude", "--model", "opus", "--resume", CLAUDE], 3),
+            ("claude", ["claude", "--effort", "low", "--model", "opus"],
+             ["claude", "--model", "opus", "--effort", "xhigh", "--resume", CLAUDE], 0, (None, "xhigh")),
             ("claude", ["claude", *restricted, "--resume", "old"],
              ["claude", *restricted, "--resume", CLAUDE], 0),
             ("cursor", ["/bin/agent", "--disable-sigusr1", "/opt/cursor-agent/index.js", "--force",
@@ -192,11 +219,11 @@ class ResumeCommandTests(unittest.TestCase):
              ["codex", "--dangerously-bypass-approvals-and-sandbox", "-s", "read-only", "-m", "new-model",
               "-c", 'model_reasoning_effort="high"', "resume", CODEX], 0),
         ]
-        threads = {CODEX: ("new-model", "high")}
-        for client, argv, command, prompt_words in cases:
+        for client, argv, command, prompt_words, *settings in cases:
             with self.subTest(argv):
                 session = CODEX if client == "codex" else CLAUDE
-                self.assertEqual((command, prompt_words), herdr.resume_command(client, argv, session, threads))
+                [last_used] = settings or [("new-model", "high") if client == "codex" else (None, None)]
+                self.assertEqual((command, prompt_words), herdr.resume_command(client, argv, session, last_used))
 
     def test_commands_restore_cannot_rebuild_are_refused(self):
         cases = [
@@ -207,7 +234,7 @@ class ResumeCommandTests(unittest.TestCase):
         ]
         for client, argv in cases:
             with self.subTest(argv), self.assertRaises(herdr.Unsupported):
-                herdr.resume_command(client, argv, CLAUDE, {})
+                herdr.resume_command(client, argv, CLAUDE, (None, None))
 
     def test_display_hides_secret_values(self):
         shown = herdr.display(["agent", "--api-key", "sk-1", "-H", "X-Auth: sk-2", "--header=sk-3",
@@ -215,6 +242,31 @@ class ResumeCommandTests(unittest.TestCase):
                                '--settings={"env":{"TOKEN":"sk-6"}}', "--model", "fast"])
         self.assertNotIn("sk-", shown)
         self.assertIn("--model fast", shown)
+
+
+class ClaudeEffortTests(unittest.TestCase):
+    """The effort comes from the latest main-conversation reply, however much follows it."""
+
+    def test_effort(self):
+        def reply(effort, model="claude-model", **fields):
+            return json.dumps({"type": "assistant", "effort": effort, "message": {"model": model}, **fields})
+
+        tool_result = json.dumps({"type": "user", "message": {"content": "x" * (3 << 20)}})
+        cases = [
+            ("latest reply", [reply("low"), reply("xhigh")], "xhigh"),
+            ("before a result larger than the first window", [reply("low"), reply("xhigh"), tool_result], "xhigh"),
+            ("before a subagent, a notice and a cut line",
+             [reply("xhigh"), reply("low", isSidechain=True), reply(None, model="<synthetic>"), '{"type":"assi'], "xhigh"),
+            ("older client records none", [reply("low"), json.dumps({"type": "assistant", "message": None})], None),
+            ("no reply yet", [json.dumps({"type": "user"})], None),
+        ]
+        for label, lines, effort in cases:
+            with self.subTest(label), tempfile.TemporaryDirectory() as home, \
+                    patch.object(herdr, "HOME", Path(home)):
+                folder = Path(home) / ".claude/projects/work"
+                folder.mkdir(parents=True)
+                (folder / f"{CLAUDE}.jsonl").write_text("\n".join(lines))
+                self.assertEqual((None, effort), herdr.unrestored_settings("claude", CLAUDE))
 
 
 class ReadinessTests(unittest.TestCase):

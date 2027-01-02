@@ -30,6 +30,7 @@ import struct
 import subprocess
 import sys
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -185,8 +186,7 @@ def main(argv=None):
         print_plan(history, actions)
         return 0
     named = set(args.terminals)
-    chosen = [a for a in actions if a["command"] and (not named or a["address"] in named)
-              and (not a["skip"] or (a["soft"] and a["address"] in named))]
+    chosen = choose(actions, named)
     for address in sorted(named - {a["address"] for a in chosen}):
         found = [a["skip"] for a in actions if a["address"] == address]
         print(f"{address}: not restored: {found[0] if found else 'plan has no lost agent there'}")
@@ -514,16 +514,16 @@ def plan(history, terminals, running, now):
     for terminal in terminals:
         found = lost_agent(history, terminal, newest_loss)
         if found and not ran_later(history, found[0], found[3]):
-            actions.append(action(terminal, *found, running, names, now))
-    planned = {}
-    for a in sorted(actions, key=lambda a: -a["index"]):
-        if a["skip"] or not a["session"]:
-            continue
-        if a["session"] in planned:
-            a["skip"], a["soft"] = f"the same session is planned for {planned[a['session']]}", False
-        else:
-            planned[a["session"]] = a["address"]
+            actions.append(action(terminal, *found, shared_with(history, found[3]), running, names, now))
     return actions
+
+
+def choose(actions, named):
+    """The actions restore runs: what plan resumes, or the named terminals, never one session twice."""
+    chosen = [a for a in actions if a["command"] and (not named or a["address"] in named)
+              and (not a["skip"] or (a["soft"] and a["address"] in named))]
+    uses = Counter(a["session"] for a in chosen)
+    return [a for a in chosen if uses[a["session"]] == 1]
 
 
 def loss_points(history, terminals):
@@ -600,13 +600,38 @@ def complete(agent, records):
 
 
 def ran_later(history, index, agent):
-    """Whether another process ran this session after the snapshot that last saw it here."""
-    return bool(agent["session"]) and any(
-        t["agent"] and t["agent"]["session"] == agent["session"] and t["agent"]["process"] != agent["process"]
-        for snapshot in history[index + 1:] for t in snapshot["terminals"])
+    """Whether a new process ran this session after the snapshot that last saw it here.
+
+    A process that already ran it by then shared the session; it did not resume it.
+    """
+    if not agent["session"]:
+        return False
+    runs = [session_runs(snapshot, agent["session"]) for snapshot in history]
+    earlier = {process for run in runs[:index + 1] for process in run}
+    return any(process not in earlier for run in runs[index + 1:] for process in run)
 
 
-def action(terminal, index, seen_ms, record, agent, earlier, running, names, now):
+def shared_with(history, agent):
+    """The other terminals that ran this agent's session while it did.
+
+    Two clients on one session append two conversations to its one record, and
+    a resume opens only the newest. Nothing recorded here says whose that is,
+    so a guess could give one agent the other's conversation.
+    """
+    if not agent["session"]:
+        return []
+    runs = [session_runs(snapshot, agent["session"]) for snapshot in history]
+    return sorted({address for run in runs if agent["process"] in run
+                   for process, address in run.items() if process != agent["process"]})
+
+
+def session_runs(snapshot, session):
+    """process -> terminal address, for each agent that ran the session in one snapshot."""
+    return {t["agent"]["process"]: t["address"] for t in snapshot["terminals"]
+            if t["agent"] and t["agent"]["session"] == session}
+
+
+def action(terminal, index, seen_ms, record, agent, earlier, shared, running, names, now):
     """What restore would do for one lost agent, and why it would not."""
     mode = "pane" if terminal["keep"] else "new"
     name = terminal["name"] or record["name"] or f"restored-{terminal['address']}"
@@ -614,7 +639,7 @@ def action(terminal, index, seen_ms, record, agent, earlier, running, names, now
     if agent["session"] and agent["argv"]:
         try:
             command, prompt_words = resume_command(agent["client"], agent["argv"], agent["session"],
-                                                   codex_threads())
+                                                   unrestored_settings(agent["client"], agent["session"]))
         except Unsupported as error:
             unsupported = str(error)
     if command and mode == "new":
@@ -632,6 +657,9 @@ def action(terminal, index, seen_ms, record, agent, earlier, running, names, now
         skip = "its command line is unknown; resume it by hand"
     elif unsupported:
         skip = f"{unsupported}; resume it by hand"
+    elif shared:
+        skip, soft = (f"{', '.join(shared)} ran this session at the same time, and resuming it opens only the "
+                      "newest of their conversations; see \"Two terminals, one session\" in the skill"), True
     elif now - seen_ms > RECENT_LOSS_S * 1000:
         skip, soft = "lost more than a day ago", True
     elif earlier:
@@ -654,12 +682,14 @@ class Unsupported(Exception):
     """A command line that restore cannot rebuild safely; the message says why."""
 
 
-def resume_command(client, argv, session, threads):
+def resume_command(client, argv, session, settings):
     """The argv that resumes a session with the original command's options, verbatim.
 
-    Returns (argv, words of the first prompt left out). Raises Unsupported for
-    an option the client spec does not list, or a subcommand or one-word
-    prompt, which cannot be told apart.
+    settings is this session's unrestored_settings: a model or effort there
+    replaces the command line's, and None keeps it. Returns (argv, words of
+    the first prompt left out). Raises Unsupported for an option the client
+    spec does not list, or a subcommand or one-word prompt, which cannot be
+    told apart.
     """
     spec = CLIENTS[client]
     args = user_args(client, argv)
@@ -706,14 +736,16 @@ def resume_command(client, argv, session, threads):
                 i += 1
         if name not in spec["replaced"]:
             groups.append((name, value, taken))
-    if client == "codex" and session in threads:
-        # Codex resume does not restore a thread's model; its own record does.
-        model, effort = threads[session]
+    model, effort = settings
+    if client == "codex" and model:
         groups = [g for g in groups if g[0] not in ("-m", "--model") and not (
             g[0] in ("-c", "--config") and (g[1] or "").startswith("model_reasoning_effort"))]
         groups.append(("-m", model, ["-m", model]))
         if effort:
             groups.append(("-c", None, ["-c", f'model_reasoning_effort="{effort}"']))
+    if client == "claude" and effort:
+        groups = [g for g in groups if g[0] != "--effort"]
+        groups.append(("--effort", effort, ["--effort", effort]))
     kept = [token for _, _, taken in groups for token in taken]
     return [spec["names"][0], *kept, *(part.format(session) for part in spec["resume"])], prompt_words
 
@@ -745,6 +777,59 @@ def env_prefix(launch, client):
         else:
             break
     return launch[:i] if i < len(launch) and os.path.basename(launch[i]) in CLIENTS[client]["names"] else []
+
+
+def unrestored_settings(client, session):
+    """The (model, effort) a session last used that its client does not restore on resume.
+
+    Codex restores neither, and Claude Code restores only the model. The
+    command line can be out of date: a person can change both while the client
+    runs, and a default can change after it started. None means the client
+    restores it or no record has it.
+    """
+    if client == "codex":
+        return codex_threads().get(session, (None, None))
+    if client == "claude":
+        return None, claude_effort(session)
+    return None, None
+
+
+def claude_effort(session):
+    """The effort of a Claude Code session's latest reply, from its transcript; None if it records none.
+
+    A transcript can hold gigabytes, so this reads back from its end, in
+    growing windows, until one holds a reply.
+    """
+    paths = glob.glob(str(HOME / f".claude/projects/*/{session}.jsonl"))
+    for path in sorted(paths, key=os.path.getmtime, reverse=True):
+        try:
+            with open(path, "rb") as transcript:
+                size, window = os.path.getsize(path), 1 << 20
+                while True:
+                    transcript.seek(max(0, size - window))
+                    for line in reversed(transcript.read(window).splitlines()):
+                        reply = claude_reply(line)
+                        if reply:
+                            return reply.get("effort")
+                    if window >= size:
+                        break
+                    window *= 8
+        except OSError as error:
+            print(f"Effort of Claude Code session {session} unavailable, using the command line's: {error}",
+                  file=sys.stderr)
+    return None
+
+
+def claude_reply(line):
+    """A transcript line's row when it is a model reply in the main conversation, else None."""
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return None  # Cut by the start of the window, or by the crash.
+    if not isinstance(row, dict) or row.get("type") != "assistant" or row.get("isSidechain"):
+        return None
+    # Claude Code writes its own notices, such as an API error, as replies.
+    return None if (row.get("message") or {}).get("model") == "<synthetic>" else row
 
 
 _THREADS = None
